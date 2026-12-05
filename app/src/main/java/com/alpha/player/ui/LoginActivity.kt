@@ -29,8 +29,12 @@ class LoginViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = app.graph.repo
     val state = MutableStateFlow<LoginState>(LoginState.Idle)
 
+    /** Vrai quand on ajoute un compte à ceux déjà enregistrés (le catalogue sera chargé après redémarrage). */
+    var addNew = false
+
     fun loginXtream(server: String, user: String, pass: String) = run {
-        repo.loginXtream(server, user, pass)
+        repo.loginXtream(server, user, pass, addNew)
+        if (addNew) return@run
         // Compte validé : un échec de synchronisation ici n'est pas bloquant,
         // l'écran Live TV la relancera et affichera l'erreur.
         try {
@@ -40,11 +44,12 @@ class LoginViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun loginM3u(url: String) = run {
-        repo.loginM3u(url)
+        repo.loginM3u(url, addNew)
+        if (addNew) return@run
         try {
             repo.sync(StreamType.LIVE)
         } catch (e: ApiException) {
-            repo.logout()
+            repo.cancelLogin()
             throw e
         }
     }
@@ -87,6 +92,7 @@ class LoginActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         b = ActivityLoginBinding.inflate(layoutInflater)
         setContentView(b.root)
+        vm.addNew = intent.getBooleanExtra(EXTRA_ADD, false)
 
         b.modeXtream.setOnClickListener { setMode(false) }
         b.modeM3u.setOnClickListener { setMode(true) }
@@ -123,14 +129,34 @@ class LoginActivity : AppCompatActivity() {
                     is LoginState.Failed -> b.status.text = apiMessage(state.error)
                     is LoginState.Done -> {
                         toast(getString(if (state.secure) R.string.login_ok_https else R.string.login_ok_http))
-                        startActivity(Intent(this@LoginActivity, MainActivity::class.java))
-                        finish()
+                        if (vm.addNew) {
+                            // Nouveau compte : l'application redémarre sur sa propre base de données.
+                            (application as com.alpha.player.AlphaApp).restart()
+                        } else {
+                            startActivity(Intent(this@LoginActivity, MainActivity::class.java))
+                            finish()
+                        }
                     }
                     else -> b.status.text = ""
                 }
             }
         }
+        // Le clavier à l'écran peut recouvrir le bouton : dès qu'un champ est ciblé, on fait défiler
+        // l'écran pour que le champ ET le bouton « Se connecter » restent visibles.
+        for (field in listOf(b.server, b.username, b.password, b.m3uUrl)) {
+            field.setOnFocusChangeListener { _, focused ->
+                if (focused) {
+                    b.root.postDelayed({
+                        val r = android.graphics.Rect()
+                        b.connect.getDrawingRect(r)
+                        b.root.offsetDescendantRectToMyCoords(b.connect, r)
+                        b.root.smoothScrollTo(0, (r.bottom + 24 - b.root.height).coerceAtLeast(0))
+                    }, 350)
+                }
+            }
+        }
         // Focus initial sur un bouton : le clavier ne s'ouvre que lorsque l'utilisateur valide un champ.
+        b.root.isFocusable = false
         b.modeXtream.requestFocus()
     }
 
@@ -165,5 +191,9 @@ class LoginActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean("m3u", m3uMode)
+    }
+
+    companion object {
+        const val EXTRA_ADD = "add"
     }
 }

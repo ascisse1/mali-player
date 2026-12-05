@@ -49,6 +49,10 @@ class BrowseViewModel(app: Application) : AndroidViewModel(app) {
     val pages = MutableSharedFlow<Pair<Boolean, List<StreamEntity>>>(extraBufferCapacity = 16)
 
     private var query = ""
+
+    /** Chaînes dont la dernière lecture réelle a échoué (signalées dans la liste). */
+    var failing: Set<Long> = emptySet()
+        private set
     private var endReached = false
     private var loadJob: Job? = null
 
@@ -56,8 +60,18 @@ class BrowseViewModel(app: Application) : AndroidViewModel(app) {
         if (this.type == type) return
         this.type = type
         viewModelScope.launch {
+            if (type == StreamType.LIVE) failing = repo.dao.failingChannelIds().toHashSet()
             if (repo.dao.count(type) == 0 && settings.lastSync(type) == 0L) sync() else reloadCategories()
         }
+    }
+
+    /** Relit l'état des chaînes après une lecture ; vrai si la liste des chaînes en échec a changé. */
+    suspend fun reloadFailing(): Boolean {
+        if (type != StreamType.LIVE) return false
+        val fresh = repo.dao.failingChannelIds().toHashSet()
+        if (fresh == failing) return false
+        failing = fresh
+        return true
     }
 
     private suspend fun reloadCategories() {
@@ -138,6 +152,15 @@ class BrowseViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Masque une catégorie (réaffichable depuis les paramètres). */
+    fun hide(categoryId: String) {
+        viewModelScope.launch {
+            repo.hideCategory(type, categoryId)
+            if (ui.value.selected == categoryId) ui.value = ui.value.copy(selected = "")
+            reloadCategories()
+        }
+    }
+
     fun toggleFavorite(s: StreamEntity, onDone: (Boolean) -> Unit) {
         viewModelScope.launch { onDone(repo.toggleFavorite(s.type, s.id)) }
     }
@@ -200,12 +223,18 @@ class BrowseFragment : Fragment(R.layout.fragment_browse) {
             onClick = { row -> choose(row.id) },
             onLongClick = { row ->
                 if (row.id.isNotEmpty()) {
-                    if (!graph.settings.hasPin) {
-                        ctx.toast(getString(R.string.pin_required_first))
-                    } else {
-                        Dialogs.requirePin(requireActivity()) {
-                            vm.toggleLock(row.id) { locked ->
-                                ctx.toast(getString(if (locked) R.string.locked else R.string.unlocked))
+                    val lockLabel = getString(if (vm.isLocked(row.id)) R.string.cat_unlock else R.string.cat_lock)
+                    Dialogs.choose(ctx, row.title, listOf(lockLabel, getString(R.string.cat_hide)), -1) { which ->
+                        when {
+                            which == 1 -> Dialogs.confirm(ctx, getString(R.string.cat_hide_confirm, row.title)) {
+                                vm.hide(row.id)
+                                ctx.toast(getString(R.string.cat_hidden))
+                            }
+                            !graph.settings.hasPin -> ctx.toast(getString(R.string.pin_required_first))
+                            else -> Dialogs.requirePin(requireActivity()) {
+                                vm.toggleLock(row.id) { locked ->
+                                    ctx.toast(getString(if (locked) R.string.locked else R.string.unlocked))
+                                }
                             }
                         }
                     }
@@ -232,15 +261,32 @@ class BrowseFragment : Fragment(R.layout.fragment_browse) {
         }
         b.retry.setOnClickListener { vm.refresh() }
 
-        itemsAdapter.submit(vm.items.map { it.tile() })
+        fun StreamEntity.asTile() = if (type == StreamType.LIVE) liveTile(ctx, vm.failing) else tile()
+
+        itemsAdapter.submit(vm.items.map { it.asTile() })
+
+        // Au retour du lecteur : le marqueur « en échec » suit le résultat de la dernière lecture.
+        refreshHealth = {
+            viewLifecycleOwner.lifecycleScope.launch {
+                if (vm.reloadFailing()) {
+                    itemsAdapter.items.forEachIndexed { i, old ->
+                        val fresh = (old.ref as? StreamEntity)?.asTile() ?: return@forEachIndexed
+                        if (fresh != old) {
+                            itemsAdapter.items[i] = fresh
+                            itemsAdapter.notifyItemChanged(i)
+                        }
+                    }
+                }
+            }
+        }
 
         viewLifecycleOwner.lifecycleScope.launch {
             vm.pages.collect { (reset, page) ->
                 if (reset) {
-                    itemsAdapter.submit(page.map { it.tile() })
+                    itemsAdapter.submit(page.map { it.asTile() })
                     b.items.scrollToPosition(0)
                 } else {
-                    itemsAdapter.append(page.map { it.tile() })
+                    itemsAdapter.append(page.map { it.asTile() })
                 }
             }
         }
@@ -287,14 +333,22 @@ class BrowseFragment : Fragment(R.layout.fragment_browse) {
 
     private fun open(s: StreamEntity) {
         val ctx = requireContext()
-        if (s.type == StreamType.SERIES) {
-            startActivity(SeriesActivity.intent(ctx, s.id, s.name, s.icon))
-        } else {
-            startActivity(PlayerActivity.intent(ctx, s.type, s.id))
+        when (s.type) {
+            StreamType.SERIES -> startActivity(SeriesActivity.intent(ctx, s.id, s.name, s.icon))
+            StreamType.VOD -> startActivity(DetailActivity.intent(ctx, s.id))
+            else -> startActivity(PlayerActivity.intent(ctx, s.type, s.id))
         }
     }
 
+    private var refreshHealth: (() -> Unit)? = null
+
+    override fun onStart() {
+        super.onStart()
+        refreshHealth?.invoke()
+    }
+
     override fun onDestroyView() {
+        refreshHealth = null
         super.onDestroyView()
         handler.removeCallbacksAndMessages(null)
     }

@@ -74,6 +74,13 @@
                 android:layout_height="wrap_content"
                 android:text="@string/home_refresh" />
 
+            <Button
+                android:id="@+id/update"
+                style="@style/AlphaButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:visibility="gone" />
+
             <ProgressBar
                 android:id="@+id/progress"
                 android:layout_width="24dp"
@@ -87,25 +94,6 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp" />
         </LinearLayout>
-
-        <TextView
-            style="@style/Section"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/home_continue" />
-
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/history"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:clipToPadding="false" />
-
-        <TextView
-            android:id="@+id/historyEmpty"
-            style="@style/Muted"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/home_empty_row" />
 
         <TextView
             android:id="@+id/categoriesTitle"
@@ -126,23 +114,21 @@
                 android:orientation="horizontal" />
         </HorizontalScrollView>
 
-        <TextView
-            style="@style/Section"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/home_favorites" />
-
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/favorites"
+        <!-- Rangées construites selon le contenu réel : reprise, chaînes récentes, favoris, nouveautés. -->
+        <LinearLayout
+            android:id="@+id/rows"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:clipToPadding="false" />
+            android:orientation="vertical" />
 
         <TextView
-            android:id="@+id/favoritesEmpty"
+            android:id="@+id/rowsEmpty"
             style="@style/Muted"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/home_empty_row" />
+            android:layout_marginTop="14dp"
+            android:text="@string/home_rows_empty"
+            android:visibility="gone" />
+
     </LinearLayout>
 </ScrollView>

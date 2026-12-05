@@ -1,5 +1,6 @@
 package com.alpha.player.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -8,6 +9,8 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 object StreamType {
     const val LIVE = 0
@@ -29,7 +32,7 @@ data class CategoryEntity(
 @Entity(
     tableName = "streams",
     primaryKeys = ["type", "id"],
-    indices = [Index("type", "categoryId", "position"), Index("type", "position")],
+    indices = [Index("type", "categoryId", "position"), Index("type", "position"), Index("type", "addedAt")],
 )
 data class StreamEntity(
     val type: Int,
@@ -45,6 +48,8 @@ data class StreamEntity(
     val directUrl: String?,
     val adult: Boolean,
     val rating: String?,
+    /** Date d'ajout au catalogue du fournisseur (secondes Unix) ; 0 si inconnue. */
+    @ColumnInfo(defaultValue = "0") val addedAt: Long = 0,
 )
 
 @Entity(tableName = "favorites", primaryKeys = ["type", "id"])
@@ -64,6 +69,8 @@ data class HistoryEntity(
     val positionMs: Long,
     val durationMs: Long,
     val lastWatched: Long,
+    /** Série d'un épisode (pour proposer l'épisode suivant) ; 0 sinon. */
+    @ColumnInfo(defaultValue = "0") val parentId: Long = 0,
 )
 
 @Entity(tableName = "epg", primaryKeys = ["streamId", "startMs"], indices = [Index("endMs")])
@@ -73,6 +80,25 @@ data class EpgEntity(
     val endMs: Long,
     val title: String,
     val description: String?,
+)
+
+/** Catégorie masquée par l'utilisateur (n'apparaît plus dans les listes). */
+@Entity(tableName = "hidden_categories", primaryKeys = ["type", "id"])
+data class HiddenCategoryEntity(val type: Int, val id: String)
+
+/** Préférences propres à un flux : format d'image mémorisé par chaîne ou par film. */
+@Entity(tableName = "stream_prefs", primaryKeys = ["type", "id"])
+data class StreamPrefEntity(val type: Int, val id: Long, val resizeMode: Int)
+
+/** Santé d'une chaîne, relevée uniquement à partir des lectures réelles de l'utilisateur. */
+@Entity(tableName = "channel_health")
+data class ChannelHealthEntity(
+    @androidx.room.PrimaryKey val id: Long,
+    val plays: Int,
+    val failures: Int,
+    val lastOk: Boolean,
+    val lastStartupMs: Long,
+    val updatedAt: Long,
 )
 
 @Dao
@@ -128,6 +154,20 @@ interface CatalogDao {
     )
     suspend fun indexInCategory(type: Int, cat: String, pos: Int, showAdult: Boolean): Int
 
+    /** Derniers ajouts du fournisseur (films ou séries). */
+    @Query(
+        "SELECT * FROM streams WHERE type = :type AND addedAt > 0 AND (:showAdult OR adult = 0) " +
+            "ORDER BY addedAt DESC LIMIT :limit",
+    )
+    suspend fun recentlyAdded(type: Int, showAdult: Boolean, limit: Int): List<StreamEntity>
+
+    /** Chaîne par numéro (numéro = position dans le catalogue + 1). */
+    @Query("SELECT * FROM streams WHERE type = 0 AND position = :position AND (:showAdult OR adult = 0) LIMIT 1")
+    suspend fun liveAtPosition(position: Int, showAdult: Boolean): StreamEntity?
+
+    @Query("SELECT DISTINCT categoryId FROM streams WHERE type = :type")
+    suspend fun usedCategoryIds(type: Int): List<String>
+
     // --- Favoris -------------------------------------------------------------------------
     @Query(
         "SELECT s.* FROM streams s INNER JOIN favorites f ON f.type = s.type AND f.id = s.id " +
@@ -167,6 +207,49 @@ interface CatalogDao {
     @Query("DELETE FROM history WHERE rowid NOT IN (SELECT rowid FROM history ORDER BY lastWatched DESC LIMIT :keep)")
     suspend fun trimHistory(keep: Int)
 
+    /** Films et épisodes commencés et non terminés, pour la rangée « Reprendre ». */
+    @Query(
+        "SELECT * FROM history WHERE type IN (1, 3) AND positionMs > 60000 " +
+            "AND (durationMs <= 0 OR positionMs < durationMs - 60000) ORDER BY lastWatched DESC LIMIT :limit",
+    )
+    suspend fun inProgress(limit: Int): List<HistoryEntity>
+
+    @Query("SELECT * FROM history WHERE type = 3 AND parentId = :seriesId ORDER BY lastWatched DESC LIMIT 1")
+    suspend fun lastEpisodeOf(seriesId: Long): HistoryEntity?
+
+    @Query("SELECT * FROM history WHERE type = 3 AND parentId = :seriesId")
+    suspend fun episodesWatched(seriesId: Long): List<HistoryEntity>
+
+    // --- Catégories masquées -------------------------------------------------------------
+    @Query("SELECT id FROM hidden_categories WHERE type = :type")
+    suspend fun hiddenCategoryIds(type: Int): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun hideCategory(h: HiddenCategoryEntity)
+
+    @Query("DELETE FROM hidden_categories")
+    suspend fun clearHiddenCategories()
+
+    @Query("SELECT COUNT(*) FROM hidden_categories")
+    suspend fun hiddenCategoryCount(): Int
+
+    // --- Préférences par flux / santé des chaînes ----------------------------------------
+    @Query("SELECT resizeMode FROM stream_prefs WHERE type = :type AND id = :id")
+    suspend fun resizeMode(type: Int, id: Long): Int?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun savePref(p: StreamPrefEntity)
+
+    @Query("SELECT * FROM channel_health WHERE id = :id")
+    suspend fun health(id: Long): ChannelHealthEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveHealth(h: ChannelHealthEntity)
+
+    /** Chaînes dont la dernière lecture a échoué. */
+    @Query("SELECT id FROM channel_health WHERE lastOk = 0")
+    suspend fun failingChannelIds(): List<Long>
+
     // --- Contrôle parental ---------------------------------------------------------------
     @Query("SELECT id FROM locked_categories WHERE type = :type")
     suspend fun lockedCategoryIds(type: Int): List<String>
@@ -195,10 +278,37 @@ interface CatalogDao {
     entities = [
         CategoryEntity::class, StreamEntity::class, FavoriteEntity::class,
         LockedCategoryEntity::class, HistoryEntity::class, EpgEntity::class,
+        HiddenCategoryEntity::class, StreamPrefEntity::class, ChannelHealthEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class AlphaDb : RoomDatabase() {
     abstract fun dao(): CatalogDao
+
+    companion object {
+        /**
+         * 1 -> 2 (version 1.1.0) : aucune donnée perdue. Favoris, historique, positions de reprise
+         * et catégories verrouillées sont conservés ; seules des colonnes et des tables s'ajoutent.
+         */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE streams ADD COLUMN addedAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_streams_type_addedAt` ON `streams` (`type`, `addedAt`)")
+                db.execSQL("ALTER TABLE history ADD COLUMN parentId INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `hidden_categories` (`type` INTEGER NOT NULL, `id` TEXT NOT NULL, PRIMARY KEY(`type`, `id`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `stream_prefs` (`type` INTEGER NOT NULL, `id` INTEGER NOT NULL, " +
+                        "`resizeMode` INTEGER NOT NULL, PRIMARY KEY(`type`, `id`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `channel_health` (`id` INTEGER NOT NULL, `plays` INTEGER NOT NULL, " +
+                        "`failures` INTEGER NOT NULL, `lastOk` INTEGER NOT NULL, `lastStartupMs` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+            }
+        }
+    }
 }

@@ -28,6 +28,7 @@ data class RawStream(
     val ext: String?,
     val adult: Boolean,
     val rating: String?,
+    val addedAt: Long = 0,
 )
 
 data class Episode(
@@ -41,7 +42,30 @@ data class Episode(
     val plot: String?,
 )
 
-data class SeriesInfo(val name: String?, val plot: String?, val cover: String?, val episodes: List<Episode>)
+data class SeriesInfo(
+    val name: String?,
+    val plot: String?,
+    val cover: String?,
+    val episodes: List<Episode>,
+    val backdrop: String? = null,
+    val genre: String? = null,
+    val cast: String? = null,
+    val year: String? = null,
+    val rating: String? = null,
+)
+
+/** Fiche d'un film (get_vod_info). Tous les champs sont facultatifs : les panneaux en omettent beaucoup. */
+data class VodInfo(
+    val plot: String? = null,
+    val cover: String? = null,
+    val backdrop: String? = null,
+    val genre: String? = null,
+    val cast: String? = null,
+    val director: String? = null,
+    val year: String? = null,
+    val rating: String? = null,
+    val durationSecs: Long? = null,
+)
 
 data class EpgListing(val startMs: Long, val endMs: Long, val title: String, val description: String?)
 
@@ -162,6 +186,7 @@ object XtreamParser {
             var ext: String? = null
             var adult = false
             var rating: String? = null
+            var added = 0L
             r.obj { f ->
                 when (f) {
                     "stream_id", "series_id" -> id = r.long() ?: id
@@ -172,12 +197,13 @@ object XtreamParser {
                     "container_extension" -> ext = r.str()?.takeIf { it.isNotBlank() }
                     "is_adult" -> adult = r.flag()
                     "rating" -> rating = r.str()?.takeIf { it.isNotBlank() && it != "0" }
+                    "added", "last_modified" -> added = r.long()?.takeIf { it > 0 } ?: added
                     else -> r.skipValue()
                 }
             }
             val sid = id
             if (sid != null) {
-                onItem(RawStream(sid, name?.trim().orEmpty().ifEmpty { "#$sid" }, icon, cat.orEmpty(), epg, ext, adult, rating))
+                onItem(RawStream(sid, name?.trim().orEmpty().ifEmpty { "#$sid" }, icon, cat.orEmpty(), epg, ext, adult, rating, added))
                 n++
             }
         }
@@ -188,6 +214,11 @@ object XtreamParser {
         var name: String? = null
         var plot: String? = null
         var cover: String? = null
+        var backdrop: String? = null
+        var genre: String? = null
+        var cast: String? = null
+        var year: String? = null
+        var rating: String? = null
         val episodes = ArrayList<Episode>()
         r.obj { top ->
             when (top) {
@@ -196,6 +227,11 @@ object XtreamParser {
                         "name" -> name = r.str()
                         "plot" -> plot = r.str()
                         "cover" -> cover = r.str()
+                        "backdrop_path" -> backdrop = firstText(r) ?: backdrop
+                        "genre" -> genre = r.str()?.takeIf { it.isNotBlank() }
+                        "cast" -> cast = r.str()?.takeIf { it.isNotBlank() }
+                        "releaseDate", "release_date", "year" -> year = r.str()?.take(4)?.takeIf { it.toIntOrNull() != null } ?: year
+                        "rating" -> rating = r.str()?.takeIf { it.isNotBlank() && it != "0" }
                         else -> r.skipValue()
                     }
                 }
@@ -220,7 +256,42 @@ object XtreamParser {
             }
         }
         episodes.sortWith(compareBy({ it.season }, { it.number }))
-        return SeriesInfo(name, plot, cover, episodes)
+        return SeriesInfo(name, plot, cover, episodes, backdrop, genre, cast, year, rating)
+    }
+
+    /** Champ tantôt texte, tantôt tableau de textes (backdrop_path) : retourne le premier texte non vide. */
+    private fun firstText(r: JsonReader): String? = when (r.peek()) {
+        JsonToken.BEGIN_ARRAY -> {
+            var first: String? = null
+            r.array { val v = r.str(); if (first == null && !v.isNullOrBlank()) first = v }
+            first
+        }
+        else -> r.str()?.takeIf { it.isNotBlank() }
+    }
+
+    fun parseVodInfo(r: JsonReader): VodInfo {
+        var v = VodInfo()
+        r.obj { top ->
+            when (top) {
+                "info" -> r.obj { f ->
+                    when (f) {
+                        "plot", "description" -> v = v.copy(plot = r.str()?.takeIf { it.isNotBlank() } ?: v.plot)
+                        "movie_image", "cover_big" -> v = v.copy(cover = r.str()?.takeIf { it.isNotBlank() } ?: v.cover)
+                        "backdrop_path" -> v = v.copy(backdrop = firstText(r) ?: v.backdrop)
+                        "genre" -> v = v.copy(genre = r.str()?.takeIf { it.isNotBlank() })
+                        "cast", "actors" -> v = v.copy(cast = r.str()?.takeIf { it.isNotBlank() } ?: v.cast)
+                        "director" -> v = v.copy(director = r.str()?.takeIf { it.isNotBlank() })
+                        "releasedate", "release_date", "releaseDate", "year" ->
+                            v = v.copy(year = r.str()?.take(4)?.takeIf { it.toIntOrNull() != null } ?: v.year)
+                        "rating" -> v = v.copy(rating = r.str()?.takeIf { it.isNotBlank() && it != "0" })
+                        "duration_secs" -> v = v.copy(durationSecs = r.long()?.takeIf { it > 0 })
+                        else -> r.skipValue()
+                    }
+                }
+                else -> r.skipValue()
+            }
+        }
+        return v
     }
 
     private fun parseEpisode(r: JsonReader, fallbackSeason: Int): Episode? {

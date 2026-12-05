@@ -23,20 +23,27 @@ import java.util.concurrent.TimeUnit
 
 /** Graphe d'objets de l'application (injection manuelle : aucun framework, aucun coût mémoire). */
 class AppGraph(app: Application) {
-    val settings = Settings(app)
     val credentials = CredentialStore(app)
+    val settings = Settings(app).also { it.scope = credentials.activeId }
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
     val db: AlphaDb by lazy {
-        Room.databaseBuilder(app, AlphaDb::class.java, "alpha.db").fallbackToDestructiveMigration(true).build()
+        // Les mises à jour conservent les données (migrations explicites). L'effacement n'est permis
+        // que pour un retour à une version plus ancienne de l'application.
+        // Une base par compte : favoris, historique et catalogue de chaque compte restent séparés.
+        Room.databaseBuilder(app, AlphaDb::class.java, CredentialStore.databaseName(credentials.activeId))
+            .addMigrations(AlphaDb.MIGRATION_1_2)
+            .fallbackToDestructiveMigrationOnDowngrade(true)
+            .build()
     }
     val api = XtreamApi(http)
     val repo: Repository by lazy { Repository(app, db, api, credentials, settings) }
     val stats = PlaybackStatsHub()
     val simulation = NetworkSimulation()
     val probe = NetworkProbe(app, http)
+    val updater = com.alpha.player.core.Updater(app, http)
 
     /** Dernier test réseau, partagé entre Diagnostic et le tableau de bord AUTO PILOT. */
     @Volatile
@@ -44,6 +51,10 @@ class AppGraph(app: Application) {
 
     @Volatile
     var lastProbeAt: Long = 0
+
+    /** Minuterie de sommeil : instant (SystemClock.elapsedRealtime) où la lecture s'arrête ; 0 = désactivée. */
+    @Volatile
+    var sleepAt: Long = 0
 }
 
 class AlphaApp : Application(), ImageLoaderFactory {
@@ -54,6 +65,17 @@ class AlphaApp : Application(), ImageLoaderFactory {
         super.onCreate()
         graph = AppGraph(this)
         applyLanguage(graph.settings.language)
+    }
+
+    /**
+     * Redémarre l'application sur le compte actif. Le graphe d'objets (base de données, réglages
+     * du compte) est construit au lancement : changer de compte passe donc par un redémarrage.
+     */
+    fun restart() {
+        val intent = android.content.Intent(this, com.alpha.player.ui.MainActivity::class.java)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        startActivity(intent)
+        Runtime.getRuntime().exit(0)
     }
 
     fun applyLanguage(tag: String) {

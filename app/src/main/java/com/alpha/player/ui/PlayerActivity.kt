@@ -23,6 +23,8 @@ import com.alpha.player.player.EngineState
 import com.alpha.player.player.MetricsSnapshot
 import com.alpha.player.player.PlayRequest
 import com.alpha.player.player.SeekSteps
+import com.alpha.player.player.EpisodeOrder
+import com.alpha.player.data.xtream.Episode
 import com.alpha.player.player.PlayerEngine
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -53,6 +55,14 @@ class PlayerActivity : AppCompatActivity() {
     private var panelStart = 0
     private var panelEnd = 0
     private var stoppedWhilePlaying = false
+
+    // Format d'image, zapping par numéro, épisode suivant, santé de la chaîne.
+    private var resizeMode = 0
+    private var digits = ""
+    private var nextEpisode: Episode? = null
+    private var countdown = 0
+    private var outcomeRecorded = false
+    private var sleepWarned = false
 
     // SMART ZAPPING
     private enum class PanelMode { CATEGORY, RECENT, FAVORITES }
@@ -131,6 +141,14 @@ class PlayerActivity : AppCompatActivity() {
             engine.player?.seekTo(0)
             hideOptions()
         }
+        b.btnAspect.setOnClickListener { cycleResizeMode() }
+        b.btnSpeed.setOnClickListener { pickSpeed() }
+        b.btnSleep.setOnClickListener { pickSleep() }
+        b.btnNext.setOnClickListener {
+            hideOptions()
+            playNextEpisode()
+        }
+        renderSleep()
 
         lifecycleScope.launch { engine.state.collect(::renderState) }
         lifecycleScope.launch {
@@ -157,7 +175,7 @@ class PlayerActivity : AppCompatActivity() {
             s != null -> repo.requestFor(s, resumeAt)
             type == StreamType.EPISODE && intent.hasExtra(EXTRA_NAME) -> repo.buildRequest(
                 type, id, intent.getStringExtra(EXTRA_NAME).orEmpty(), intent.getStringExtra(EXTRA_ICON),
-                intent.getStringExtra(EXTRA_EXT), null, resumeAt,
+                intent.getStringExtra(EXTRA_EXT), null, resumeAt, intent.getLongExtra(EXTRA_PARENT, 0),
             )
             history != null -> repo.requestFor(history, resume)
             else -> null
@@ -171,7 +189,7 @@ class PlayerActivity : AppCompatActivity() {
         // Retour chaîne précédente disponible dès l'ouverture : la dernière chaîne regardée.
         val lastId = settings.lastChannelId
         if (type == StreamType.LIVE && lastId > 0 && lastId != id) previous = repo.dao.stream(StreamType.LIVE, lastId)
-        if (resumeAt > 0 && !req.isLive) askResume(req, resumeAt) else start(req)
+        if (resumeAt > 0 && !req.isLive && intent.getBooleanExtra(EXTRA_PROMPT, true)) askResume(req, resumeAt) else start(req)
     }
 
     /** Film ou épisode déjà commencé : l'utilisateur choisit de reprendre ou de recommencer. */
@@ -196,8 +214,30 @@ class PlayerActivity : AppCompatActivity() {
         b.btnRestart.visibility = if (req.isLive) View.GONE else View.VISIBLE
         b.btnPrevious.visibility = if (req.isLive && previous != null) View.VISIBLE else View.GONE
         b.vodBar.visibility = View.GONE
+        cancelCountdown()
+        nextEpisode = null
+        outcomeRecorded = false
+        b.btnNext.visibility = View.GONE
+        b.btnSpeed.visibility = if (req.isLive) View.GONE else View.VISIBLE
         engine.play(req)
-        showBanner(req.title, null)
+        engine.player?.setPlaybackSpeed(1f)
+        renderSpeed(1f)
+        showBanner(bannerTitle(req), null)
+        lifecycleScope.launch {
+            // Format d'image mémorisé pour cette chaîne, ce film ou cette série.
+            val (prefType, prefId) = prefKey(req)
+            applyResizeMode(repo.resizeMode(prefType, prefId) ?: settings.defaultResizeMode)
+        }
+        if (req.type == StreamType.EPISODE && req.parentId > 0) {
+            lifecycleScope.launch {
+                val info = runCatching { repo.seriesInfo(req.parentId) }.getOrNull() ?: return@launch
+                val next = EpisodeOrder.after(info.episodes, req.id) { it.id }
+                if (request?.id == req.id) {
+                    nextEpisode = next
+                    b.btnNext.visibility = if (next != null) View.VISIBLE else View.GONE
+                }
+            }
+        }
         lifecycleScope.launch {
             isFavorite = req.type != StreamType.EPISODE && repo.dao.isFavorite(req.type, req.id)
             b.btnFavorite.visibility = if (req.type == StreamType.EPISODE) View.GONE else View.VISIBLE
@@ -225,7 +265,8 @@ class PlayerActivity : AppCompatActivity() {
                         append(clock.format(Date(it.startMs))).append("  ").append(it.title)
                     }
                 }
-                showBanner(req.title, text)
+                val percent = current?.let { ((now - it.startMs) * 100 / (it.endMs - it.startMs).coerceAtLeast(1)).toInt() }
+                showBanner(bannerTitle(req), text, percent)
             }
         }
     }
@@ -249,6 +290,8 @@ class PlayerActivity : AppCompatActivity() {
     private val periodicSave = object : Runnable {
         override fun run() {
             if (request?.isLive == false && engine.state.value is EngineState.Playing) saveProgress()
+            checkSleep()
+            if (optionsVisible) renderSleep()
             handler.postDelayed(this, PROGRESS_SAVE_INTERVAL_MS)
         }
     }
@@ -322,7 +365,7 @@ class PlayerActivity : AppCompatActivity() {
             // Appuis rapprochés : seul le dernier ouvre une connexion (350 ms de temporisation),
             // ce qui évite de saturer le quota de connexions du fournisseur.
             zapTarget = target
-            showBanner(target.name, null)
+            showBanner("${target.position + 1}  ·  ${target.name}", null)
             handler.removeCallbacks(commitZap)
             handler.postDelayed(commitZap, 350)
         }
@@ -354,7 +397,15 @@ class PlayerActivity : AppCompatActivity() {
 
     // --- Superpositions --------------------------------------------------------------------
 
-    private fun showBanner(title: String, epg: String?) {
+    /** Titre du bandeau : le numéro de chaîne précède le nom en direct. */
+    private fun bannerTitle(req: PlayRequest): String {
+        val s = stream
+        return if (req.isLive && s != null && s.id == req.id) "${s.position + 1}  ·  ${req.title}" else req.title
+    }
+
+    private fun showBanner(title: String, epg: String?, epgPercent: Int? = null) {
+        b.bannerProgress.visibility = if (epgPercent != null) View.VISIBLE else View.GONE
+        b.bannerProgress.progress = epgPercent ?: 0
         b.bannerTitle.text = title
         b.bannerEpg.text = epg.orEmpty()
         b.bannerEpg.visibility = if (epg.isNullOrEmpty()) View.GONE else View.VISIBLE
@@ -442,7 +493,9 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun showOptions() {
         b.options.visibility = View.VISIBLE
+        renderSleep()
         when {
+            b.btnNext.visibility == View.VISIBLE -> b.btnNext
             b.btnPrevious.visibility == View.VISIBLE -> b.btnPrevious
             b.btnFavorite.visibility == View.VISIBLE -> b.btnFavorite
             else -> b.btnAudio
@@ -527,6 +580,8 @@ class PlayerActivity : AppCompatActivity() {
         b.statusText.text = text.orEmpty()
         b.statusSpinner.visibility = if (spinner) View.VISIBLE else View.GONE
         if (state is EngineState.Paused && request?.isLive == false) showVodBar()
+        recordOutcome(state)
+        if (state is EngineState.Ended && nextEpisode != null && settings.autoNextEpisode && countdown == 0) startCountdown()
     }
 
     private fun renderStats(m: MetricsSnapshot?) {
@@ -601,6 +656,174 @@ class PlayerActivity : AppCompatActivity() {
         b.vodProgress.progress = if (dur > 0) (pos * 1000 / dur).toInt() else 0
     }
 
+    // --- Format d'image, vitesse, minuterie ------------------------------------------------
+
+    /** Clé de mémorisation du format : la série entière pour un épisode, sinon le flux lui-même. */
+    private fun prefKey(req: PlayRequest): Pair<Int, Long> =
+        if (req.type == StreamType.EPISODE && req.parentId > 0) StreamType.SERIES to req.parentId else req.type to req.id
+
+    private fun applyResizeMode(mode: Int) {
+        resizeMode = if (mode in RESIZE_MODES) mode else 0
+        b.playerView.resizeMode = resizeMode
+        val label = when (resizeMode) {
+            3 -> R.string.aspect_fill
+            4 -> R.string.aspect_zoom
+            else -> R.string.aspect_fit
+        }
+        b.btnAspect.text = getString(R.string.opt_aspect, getString(label))
+    }
+
+    private fun cycleResizeMode() {
+        val next = RESIZE_MODES[(RESIZE_MODES.indexOf(resizeMode) + 1) % RESIZE_MODES.size]
+        applyResizeMode(next)
+        val req = request ?: return
+        val (type, id) = prefKey(req)
+        lifecycleScope.launch { repo.saveResizeMode(type, id, next) }
+    }
+
+    private fun renderSpeed(speed: Float) {
+        b.btnSpeed.text = getString(R.string.opt_speed, speedLabel(speed))
+    }
+
+    private fun speedLabel(speed: Float) = (if (speed % 1f == 0f) "%.0f" else "%.2f").format(speed).trimEnd('0').trimEnd('.', ',') + "×"
+
+    private fun pickSpeed() {
+        val player = engine.player ?: return
+        val current = SPEEDS.indexOfFirst { it == player.playbackParameters.speed }
+        Dialogs.choose(this, getString(R.string.opt_speed_title), SPEEDS.map(::speedLabel), current) { which ->
+            player.setPlaybackSpeed(SPEEDS[which])
+            renderSpeed(SPEEDS[which])
+        }
+    }
+
+    private fun renderSleep() {
+        val left = graph.sleepAt - android.os.SystemClock.elapsedRealtime()
+        b.btnSleep.text = if (graph.sleepAt > 0 && left > 0) {
+            getString(R.string.opt_sleep_on, ((left + 59_999) / 60_000).toInt())
+        } else {
+            getString(R.string.opt_sleep_off)
+        }
+    }
+
+    private fun pickSleep() {
+        val labels = SLEEP_MINUTES.map { if (it == 0) getString(R.string.sleep_none) else getString(R.string.sleep_minutes, it) }
+        Dialogs.choose(this, getString(R.string.opt_sleep_title), labels, -1) { which ->
+            val minutes = SLEEP_MINUTES[which]
+            graph.sleepAt = if (minutes == 0) 0 else android.os.SystemClock.elapsedRealtime() + minutes * 60_000L
+            sleepWarned = false
+            renderSleep()
+            if (minutes > 0) toast(getString(R.string.sleep_set, minutes))
+        }
+    }
+
+    /** Vérifiée toutes les 15 s avec la sauvegarde de position : arrête la lecture à l'heure choisie. */
+    private fun checkSleep() {
+        val at = graph.sleepAt
+        if (at <= 0) return
+        val left = at - android.os.SystemClock.elapsedRealtime()
+        when {
+            left <= 0 -> {
+                graph.sleepAt = 0
+                toast(getString(R.string.sleep_done))
+                finish()
+            }
+            left <= 60_000 && !sleepWarned -> {
+                sleepWarned = true
+                toast(getString(R.string.sleep_soon))
+            }
+        }
+    }
+
+    // --- Zapping par numéro ----------------------------------------------------------------
+
+    private val commitDigits = Runnable {
+        val number = digits.toIntOrNull()
+        digits = ""
+        b.zapNumber.visibility = View.GONE
+        if (number != null && number > 0) {
+            lifecycleScope.launch {
+                val target = repo.dao.liveAtPosition(number - 1, !settings.hideAdult)
+                when {
+                    target == null -> toast(getString(R.string.zap_number_unknown, number))
+                    target.id != stream?.id -> {
+                        zapList = null
+                        switchTo(target)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun onDigit(d: Int) {
+        if (digits.length >= 5) return
+        digits += d
+        b.zapNumber.text = digits
+        b.zapNumber.visibility = View.VISIBLE
+        handler.removeCallbacks(commitDigits)
+        handler.postDelayed(commitDigits, 1_700)
+    }
+
+    // --- Épisode suivant -------------------------------------------------------------------
+
+    private val countdownTick = object : Runnable {
+        override fun run() {
+            val next = nextEpisode
+            if (next == null || countdown <= 0) return
+            countdown--
+            if (countdown == 0) {
+                playNextEpisode()
+            } else {
+                renderCountdown(next)
+                handler.postDelayed(this, 1_000)
+            }
+        }
+    }
+
+    private fun renderCountdown(next: Episode) {
+        b.nextUp.text = getString(R.string.next_up, "S%02dE%02d".format(next.season, next.number), next.title, countdown)
+        b.nextUp.visibility = View.VISIBLE
+    }
+
+    private fun startCountdown() {
+        val next = nextEpisode ?: return
+        countdown = NEXT_COUNTDOWN_S
+        renderCountdown(next)
+        handler.removeCallbacks(countdownTick)
+        handler.postDelayed(countdownTick, 1_000)
+    }
+
+    private fun cancelCountdown() {
+        countdown = 0
+        handler.removeCallbacks(countdownTick)
+        b.nextUp.visibility = View.GONE
+    }
+
+    private fun playNextEpisode() {
+        val next = nextEpisode ?: return
+        val old = request ?: return
+        cancelCountdown()
+        saveProgress()
+        val series = old.title.substringBeforeLast(" · S", old.title)
+        val req = repo.buildRequest(
+            StreamType.EPISODE, next.id, SeriesActivity.episodeLabel(series, next), next.image ?: old.icon, next.ext, null, 0, old.parentId,
+        ) ?: return
+        start(req)
+    }
+
+    /** Santé de la chaîne : une lecture en direct est comptée une fois, réussie ou échouée. */
+    private fun recordOutcome(state: EngineState) {
+        val req = request ?: return
+        if (!req.isLive || outcomeRecorded) return
+        val ok = when (state) {
+            is EngineState.Playing -> true
+            is EngineState.Failed -> false
+            else -> return
+        }
+        outcomeRecorded = true
+        val startup = graph.stats.session.value?.startupMs ?: 0L
+        lifecycleScope.launch { repo.recordChannelOutcome(req.id, ok, startup) }
+    }
+
     // --- Télécommande ----------------------------------------------------------------------
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -643,6 +866,22 @@ class PlayerActivity : AppCompatActivity() {
         }
         // Une superposition est ouverte : la navigation au focus fait le travail.
         if (panelVisible || optionsVisible) return super.onKeyDown(keyCode, event)
+
+        // Compte à rebours de l'épisode suivant : OK le lance tout de suite.
+        if (countdown > 0 && (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+            playNextEpisode()
+            return true
+        }
+        // Chiffres : numéro de chaîne. Un « 0 » seul garde son rôle de retour à la chaîne précédente.
+        val digit = when (keyCode) {
+            in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> keyCode - KeyEvent.KEYCODE_0
+            in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> keyCode - KeyEvent.KEYCODE_NUMPAD_0
+            else -> -1
+        }
+        if (live && digit >= 0 && stream != null && !(digit == 0 && digits.isEmpty())) {
+            onDigit(digit)
+            return true
+        }
 
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
@@ -687,6 +926,7 @@ class PlayerActivity : AppCompatActivity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
+            countdown > 0 -> cancelCountdown()
             panelVisible -> hidePanel()
             optionsVisible -> hideOptions()
             else -> {
@@ -704,11 +944,25 @@ class PlayerActivity : AppCompatActivity() {
         const val EXTRA_ICON = "icon"
         const val EXTRA_EXT = "ext"
         const val EXTRA_RESUME = "resume"
+        const val EXTRA_PROMPT = "prompt"
+        const val EXTRA_PARENT = "parent"
+        private val RESIZE_MODES = intArrayOf(0, 3, 4)
+        private val SPEEDS = floatArrayOf(0.75f, 1f, 1.25f, 1.5f, 2f)
+        private val SLEEP_MINUTES = intArrayOf(0, 15, 30, 60, 90, 120)
+        private const val NEXT_COUNTDOWN_S = 10
         private const val PROGRESS_SAVE_INTERVAL_MS = 15_000L
 
-        fun intent(ctx: Context, type: Int, id: Long, name: String? = null, icon: String? = null, ext: String? = null, resume: Boolean = true) =
+        /**
+         * @param prompt si vrai, un film déjà commencé demande « reprendre ou recommencer » ; si faux,
+         * le choix a déjà été fait sur la fiche et [resume] s'applique directement.
+         */
+        fun intent(
+            ctx: Context, type: Int, id: Long, name: String? = null, icon: String? = null, ext: String? = null,
+            resume: Boolean = true, prompt: Boolean = true, parentId: Long = 0,
+        ) =
             Intent(ctx, PlayerActivity::class.java)
                 .putExtra(EXTRA_TYPE, type).putExtra(EXTRA_ID, id).putExtra(EXTRA_RESUME, resume)
+                .putExtra(EXTRA_PROMPT, prompt).putExtra(EXTRA_PARENT, parentId)
                 .apply {
                     if (name != null) putExtra(EXTRA_NAME, name)
                     if (icon != null) putExtra(EXTRA_ICON, icon)

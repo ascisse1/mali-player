@@ -5,13 +5,17 @@ import com.alpha.player.data.db.AlphaDb
 import com.alpha.player.data.db.CategoryEntity
 import com.alpha.player.data.db.EpgEntity
 import com.alpha.player.data.db.FavoriteEntity
+import com.alpha.player.data.db.ChannelHealthEntity
+import com.alpha.player.data.db.HiddenCategoryEntity
 import com.alpha.player.data.db.HistoryEntity
+import com.alpha.player.data.db.StreamPrefEntity
 import com.alpha.player.data.db.LockedCategoryEntity
 import com.alpha.player.data.db.StreamEntity
 import com.alpha.player.data.db.StreamType
 import com.alpha.player.data.m3u.M3uParser
 import com.alpha.player.data.xtream.ApiException
 import com.alpha.player.data.xtream.SeriesInfo
+import com.alpha.player.data.xtream.VodInfo
 import com.alpha.player.data.xtream.XtreamAccount
 import com.alpha.player.data.xtream.XtreamApi
 import com.alpha.player.data.xtream.XtreamAuth
@@ -113,7 +117,7 @@ class Repository(
      * Authentifie le compte. HTTPS est essayé en premier (délai court) ; l'URL saisie n'est
      * utilisée qu'en repli. Retourne les informations de compte du fournisseur.
      */
-    suspend fun loginXtream(server: String, username: String, password: String): XtreamAuth {
+    suspend fun loginXtream(server: String, username: String, password: String, addNew: Boolean = false): XtreamAuth {
         val base = XtreamUrls.normalizeBase(server)
         var chosen: XtreamAccount? = null
         var auth: XtreamAuth? = null
@@ -134,8 +138,7 @@ class Repository(
             chosen = acc
         }
         val info = auth!!
-        clearCatalog()
-        setAccount(Account.Xtream(chosen))
+        activate(Account.Xtream(chosen), addNew)
         settings.accountExpirySec = info.expiresAtSec ?: 0
         settings.accountMaxConnections = info.maxConnections ?: 0
         settings.allowedFormats = info.allowedFormats
@@ -146,23 +149,68 @@ class Repository(
      * @return true si le lien était un accès Xtream et que la connexion a été faite par l'API
      * (catalogue chargé par morceaux) ; false si la liste M3U sera téléchargée telle quelle.
      */
-    suspend fun loginM3u(url: String): Boolean {
+    suspend fun loginM3u(url: String, addNew: Boolean = false): Boolean {
         XtreamUrls.accountFromPlaylistUrl(url)?.let { acc ->
             try {
-                loginXtream(acc.baseUrl, acc.username, acc.password)
+                loginXtream(acc.baseUrl, acc.username, acc.password, addNew)
                 return true
             } catch (_: ApiException) {
                 // Le serveur n'offre pas l'API : on retombe sur la liste M3U.
             }
         }
-        clearCatalog()
-        setAccount(Account.M3u(url.trim()))
+        activate(Account.M3u(url.trim()), addNew)
         return false
     }
 
-    suspend fun logout() {
+    /**
+     * Enregistre le compte validé. [addNew] : compte supplémentaire, avec sa propre base — l'appelant
+     * doit redémarrer l'application ([com.alpha.player.AlphaApp.restart]) pour basculer dessus.
+     * Sinon le compte actif est remplacé et son catalogue vidé.
+     */
+    private suspend fun activate(account: Account, addNew: Boolean) {
+        if (addNew && credentials.accounts().isNotEmpty()) {
+            val id = credentials.add(account)
+            synchronized(this) {
+                cached = account
+                loaded = true
+            }
+            settings.scope = id
+        } else {
+            clearCatalog()
+            setAccount(account)
+        }
+    }
+
+    /** Connexion abandonnée (liste M3U illisible) : le compte tout juste enregistré est retiré. */
+    suspend fun cancelLogin() {
         clearCatalog()
-        setAccount(null)
+        credentials.remove(credentials.activeId)
+        synchronized(this) {
+            cached = null
+            loaded = false
+        }
+    }
+
+    fun savedAccounts() = credentials.accounts()
+    val activeAccountId: String get() = credentials.activeId
+
+    /** Bascule sur un autre compte enregistré ; l'appelant redémarre ensuite l'application. */
+    fun switchAccount(id: String) = credentials.setActive(id)
+
+    /**
+     * Déconnecte le compte actif et efface ses données locales. S'il reste d'autres comptes, le
+     * premier devient actif. L'appelant redémarre ensuite l'application.
+     */
+    suspend fun logout() {
+        val id = credentials.activeId
+        clearCatalog()
+        withContext(Dispatchers.IO) { db.close() }
+        if (id.isNotEmpty()) ctx.deleteDatabase(CredentialStore.databaseName(id))
+        credentials.remove(id)
+        synchronized(this) {
+            cached = null
+            loaded = false
+        }
     }
 
     private suspend fun clearCatalog() = withContext(Dispatchers.IO) {
@@ -217,7 +265,7 @@ class Repository(
                     XtreamParser.parseStreams(reader) { s ->
                         batch += StreamEntity(
                             type, s.id, s.name, s.icon, s.categoryId, count, s.epgChannelId, s.ext, null,
-                            s.adult || s.categoryId in adultCats, s.rating,
+                            s.adult || s.categoryId in adultCats, s.rating, s.addedAt,
                         )
                         count++
                         if (batch.size >= BATCH) {
@@ -302,9 +350,11 @@ class Repository(
         buildRequest(s.type, s.id, s.name, s.icon, s.ext, s.directUrl, startPositionMs)
 
     fun requestFor(h: HistoryEntity, resume: Boolean): PlayRequest? =
-        buildRequest(h.type, h.id, h.name, h.icon, h.ext, h.directUrl, if (resume) h.positionMs else 0)
+        buildRequest(h.type, h.id, h.name, h.icon, h.ext, h.directUrl, if (resume) h.positionMs else 0, h.parentId)
 
-    fun buildRequest(type: Int, id: Long, name: String, icon: String?, ext: String?, directUrl: String?, startMs: Long): PlayRequest? {
+    fun buildRequest(
+        type: Int, id: Long, name: String, icon: String?, ext: String?, directUrl: String?, startMs: Long, parentId: Long = 0,
+    ): PlayRequest? {
         val live = type == StreamType.LIVE
         val candidates = if (directUrl != null) {
             SourceResolver.forDirectUrl(directUrl)
@@ -317,12 +367,12 @@ class Repository(
                 else -> return null
             }
         }
-        return PlayRequest(type, id, name, icon, ext, directUrl, live, candidates, if (live) 0 else startMs)
+        return PlayRequest(type, id, name, icon, ext, directUrl, live, candidates, if (live) 0 else startMs, parentId)
     }
 
     suspend fun recordHistory(r: PlayRequest, positionMs: Long, durationMs: Long) {
         dao.upsertHistory(
-            HistoryEntity(r.type, r.id, r.title, r.icon, r.ext, r.directUrl, positionMs, durationMs, System.currentTimeMillis()),
+            HistoryEntity(r.type, r.id, r.title, r.icon, r.ext, r.directUrl, positionMs, durationMs, System.currentTimeMillis(), r.parentId),
         )
         dao.trimHistory(200)
         if (r.type == StreamType.LIVE) settings.lastChannelId = r.id
@@ -336,9 +386,40 @@ class Repository(
 
     // --- Catégories / contrôle parental ----------------------------------------------------
 
+    /**
+     * Catégories affichées : sans les catégories vides, sans celles que l'utilisateur a masquées,
+     * et sans les catégories pour adultes quand le filtre est actif.
+     */
     suspend fun visibleCategories(type: Int): List<CategoryEntity> {
-        val all = dao.categories(type)
-        return if (settings.hideAdult) all.filterNot { SourceResolver.isAdultName(it.name) } else all
+        val used = dao.usedCategoryIds(type).toHashSet()
+        val hidden = dao.hiddenCategoryIds(type).toHashSet()
+        val hideAdult = settings.hideAdult
+        return dao.categories(type).filter {
+            it.id in used && it.id !in hidden && !(hideAdult && SourceResolver.isAdultName(it.name))
+        }
+    }
+
+    suspend fun hideCategory(type: Int, id: String) = dao.hideCategory(HiddenCategoryEntity(type, id))
+
+    // --- Préférences par flux / santé des chaînes ------------------------------------------
+
+    suspend fun resizeMode(type: Int, id: Long): Int? = dao.resizeMode(type, id)
+
+    suspend fun saveResizeMode(type: Int, id: Long, mode: Int) = dao.savePref(StreamPrefEntity(type, id, mode))
+
+    /** Résultat réel d'une ouverture de chaîne : première image obtenue ([ok]) ou échec définitif. */
+    suspend fun recordChannelOutcome(id: Long, ok: Boolean, startupMs: Long) {
+        val old = dao.health(id)
+        dao.saveHealth(
+            ChannelHealthEntity(
+                id,
+                (old?.plays ?: 0) + 1,
+                (old?.failures ?: 0) + if (ok) 0 else 1,
+                ok,
+                if (ok) startupMs else old?.lastStartupMs ?: 0,
+                System.currentTimeMillis(),
+            ),
+        )
     }
 
     suspend fun setCategoryLocked(type: Int, id: String, locked: Boolean) {
@@ -347,9 +428,29 @@ class Repository(
 
     // --- Séries / EPG ----------------------------------------------------------------------
 
+    // Fiches déjà consultées : gardées en mémoire (quelques-unes) pour ne pas redemander au serveur.
+    private val seriesCache = object : LinkedHashMap<Long, SeriesInfo>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, SeriesInfo>?) = size > 6
+    }
+    private val vodCache = object : LinkedHashMap<Long, VodInfo>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, VodInfo>?) = size > 30
+    }
+
     suspend fun seriesInfo(seriesId: Long): SeriesInfo {
         val a = xtream ?: throw ApiException(ApiException.Reason.FORMAT, "not xtream")
-        return api.seriesInfo(a, seriesId)
+        synchronized(seriesCache) { seriesCache[seriesId] }?.let { return it }
+        return api.seriesInfo(a, seriesId).also { synchronized(seriesCache) { seriesCache[seriesId] = it } }
+    }
+
+    /** Fiche d'un film ; null pour une liste M3U ou si le serveur ne la fournit pas. */
+    suspend fun vodInfo(vodId: Long): VodInfo? {
+        val a = xtream ?: return null
+        synchronized(vodCache) { vodCache[vodId] }?.let { return it }
+        return try {
+            api.vodInfo(a, vodId).also { synchronized(vodCache) { vodCache[vodId] = it } }
+        } catch (_: ApiException) {
+            null
+        }
     }
 
     private val epgMutex = Mutex()

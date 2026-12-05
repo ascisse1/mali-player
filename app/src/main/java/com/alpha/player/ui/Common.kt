@@ -12,6 +12,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.recyclerview.widget.RecyclerView
 import coil.dispose
 import coil.load
@@ -52,9 +54,17 @@ data class Tile(
     val icon: String?,
     val subtitle: String? = null,
     val ref: Any? = null,
+    /** Avancement de lecture en pourcentage ; -1 = pas de barre. */
+    val progress: Int = -1,
 )
 
 fun StreamEntity.tile() = Tile(type, id, name, icon, rating, this)
+
+/** Chaîne en direct : son numéro (à composer sur la télécommande) et un signalement si sa dernière lecture a échoué. */
+fun StreamEntity.liveTile(ctx: Context, failing: Set<Long>): Tile {
+    val number = ctx.getString(R.string.channel_number, position + 1)
+    return Tile(type, id, name, icon, if (id in failing) number + "  ·  " + ctx.getString(R.string.channel_failing) else number, this)
+}
 
 fun HistoryEntity.tile(): Tile {
     val progress = if (type != StreamType.LIVE && durationMs > 0) {
@@ -62,7 +72,8 @@ fun HistoryEntity.tile(): Tile {
     } else {
         null
     }
-    return Tile(type, id, name, icon, progress, this)
+    val percent = if (type != StreamType.LIVE && durationMs > 0) (positionMs * 100 / durationMs).toInt().coerceIn(1, 100) else -1
+    return Tile(type, id, name, icon, progress, this, percent)
 }
 
 /**
@@ -75,6 +86,8 @@ class TileAdapter(
     private val onClick: (Tile) -> Unit,
     private val onLongClick: ((Tile) -> Unit)? = null,
     private val onFocus: ((Tile) -> Unit)? = null,
+    /** Agrandissement de l'élément ciblé à la télécommande (1 = aucun). */
+    private val focusScale: Float = 1f,
 ) : RecyclerView.Adapter<TileAdapter.Holder>() {
 
     val items = ArrayList<Tile>()
@@ -86,6 +99,7 @@ class TileAdapter(
         val title: TextView = view.findViewById(R.id.title)
         val subtitle: TextView? = view.findViewById(R.id.subtitle)
         val image: ImageView? = view.findViewById(R.id.image)
+        val progress: android.widget.ProgressBar? = view.findViewById(R.id.progress)
     }
 
     fun submit(list: List<Tile>) {
@@ -120,9 +134,14 @@ class TileAdapter(
                 true
             }
         }
-        if (onFocus != null) {
-            holder.itemView.setOnFocusChangeListener { _, focused ->
-                if (focused) items.getOrNull(holder.bindingAdapterPosition)?.let(onFocus)
+        if (onFocus != null || focusScale != 1f) {
+            holder.itemView.setOnFocusChangeListener { v, focused ->
+                if (focusScale != 1f) {
+                    val to = if (focused) focusScale else 1f
+                    v.animate().scaleX(to).scaleY(to).setDuration(110).start()
+                    v.elevation = if (focused) 8f else 0f
+                }
+                if (focused && onFocus != null) items.getOrNull(holder.bindingAdapterPosition)?.let(onFocus)
             }
         }
         return holder
@@ -131,6 +150,10 @@ class TileAdapter(
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val item = items[position]
         holder.title.text = item.title
+        holder.progress?.let {
+            it.visibility = if (item.progress >= 0) View.VISIBLE else View.GONE
+            it.progress = item.progress.coerceAtLeast(0)
+        }
         holder.subtitle?.let {
             it.text = item.subtitle.orEmpty()
             it.visibility = if (item.subtitle.isNullOrEmpty()) View.GONE else View.VISIBLE
@@ -155,6 +178,11 @@ class TileAdapter(
 
     override fun onViewRecycled(holder: Holder) {
         holder.image?.dispose()
+        if (focusScale != 1f) {
+            holder.itemView.animate().cancel()
+            holder.itemView.scaleX = 1f
+            holder.itemView.scaleY = 1f
+        }
     }
 }
 
@@ -283,6 +311,57 @@ object Dialogs {
         }
         pin(activity, activity.getString(R.string.pin_enter)) { entered ->
             if (settings.checkPin(entered)) onGranted() else activity.toast(activity.getString(R.string.pin_wrong))
+        }
+    }
+}
+
+/** Mise à jour de l'application : vérification, accord de l'utilisateur, téléchargement, installation. */
+object UpdateUi {
+    fun run(a: androidx.appcompat.app.AppCompatActivity) {
+        val scope = (a as androidx.lifecycle.LifecycleOwner).lifecycleScope
+        a.toast(a.getString(R.string.update_checking))
+        scope.launch {
+            val info = try {
+                a.graph.updater.latest()
+            } catch (_: Exception) {
+                a.toast(a.getString(R.string.update_error))
+                return@launch
+            }
+            val current = com.alpha.player.BuildConfig.VERSION_NAME
+            a.graph.settings.lastUpdateCheck = System.currentTimeMillis()
+            a.graph.settings.availableVersion = info?.version.orEmpty()
+            if (info == null || !com.alpha.player.core.VersionCompare.isNewer(info.version, current)) {
+                a.toast(a.getString(R.string.update_none, current))
+                return@launch
+            }
+            val size = "%.1f".format(info.sizeBytes / 1_048_576.0)
+            Dialogs.confirm(a, a.getString(R.string.update_confirm, info.version, current, size)) { download(a, info) }
+        }
+    }
+
+    private fun download(a: androidx.appcompat.app.AppCompatActivity, info: com.alpha.player.core.UpdateInfo) {
+        val updater = a.graph.updater
+        if (!updater.canInstall()) {
+            // Autorisation Android « installer des applications inconnues » : l'utilisateur l'accorde puis relance.
+            a.toast(a.getString(R.string.update_allow))
+            runCatching { a.startActivity(updater.permissionIntent()) }
+            return
+        }
+        val dialog = AlertDialog.Builder(a, R.style.AlphaDialog)
+            .setMessage(a.getString(R.string.update_downloading, 0))
+            .setCancelable(false)
+            .show()
+        a.lifecycleScope.launch {
+            try {
+                val file = updater.download(info) { percent ->
+                    a.runOnUiThread { dialog.setMessage(a.getString(R.string.update_downloading, percent)) }
+                }
+                dialog.dismiss()
+                a.startActivity(updater.installIntent(file))
+            } catch (_: Exception) {
+                dialog.dismiss()
+                a.toast(a.getString(R.string.update_error))
+            }
         }
     }
 }

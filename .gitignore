@@ -11,3 +11,4 @@ dist/
 *.jks
 *.keystore
 testdata/audio/
+testdata/posters/

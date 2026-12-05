@@ -13,6 +13,8 @@ data class PlayRequest(
     val isLive: Boolean,
     val candidates: List<SourceCandidate>,
     val startPositionMs: Long,
+    /** Série à laquelle appartient un épisode ; 0 sinon. */
+    val parentId: Long = 0,
 )
 
 /** Conditions réseau artificielles pour le banc d'essai (Diagnostic). Désactivé par défaut. */
@@ -85,4 +87,26 @@ object SeekSteps {
     /** Position visée par la barre de navigation (progression sur 1000) ; 0 si la durée est inconnue. */
     fun barTarget(progress: Int, durationMs: Long): Long =
         if (durationMs <= 0) 0L else (durationMs * progress.coerceIn(0, 1000) / 1000).coerceAtMost((durationMs - 1_000).coerceAtLeast(0))
+}
+
+/** Ordre des épisodes d'une série : épisode suivant, et épisode à proposer à l'ouverture. Pur, testé. */
+object EpisodeOrder {
+    /** Épisode qui suit [id] dans la liste triée (saison puis numéro) ; null au dernier. */
+    fun <T> after(episodes: List<T>, id: Long, idOf: (T) -> Long): T? {
+        val i = episodes.indexOfFirst { idOf(it) == id }
+        return if (i < 0) null else episodes.getOrNull(i + 1)
+    }
+
+    /**
+     * Épisode à lancer depuis la fiche : le dernier regardé s'il n'est pas terminé, le suivant
+     * s'il l'est, le premier si rien n'a été regardé.
+     */
+    fun <T> upNext(episodes: List<T>, lastId: Long?, lastFinished: Boolean, idOf: (T) -> Long): T? {
+        if (episodes.isEmpty()) return null
+        val last = lastId?.let { id -> episodes.firstOrNull { idOf(it) == id } } ?: return episodes.first()
+        return if (lastFinished) after(episodes, idOf(last), idOf) ?: last else last
+    }
+
+    /** Un film ou un épisode est considéré terminé à moins d'une minute de la fin. */
+    fun finished(positionMs: Long, durationMs: Long): Boolean = durationMs > 0 && positionMs >= durationMs - 60_000
 }

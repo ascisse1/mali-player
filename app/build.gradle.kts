@@ -22,8 +22,8 @@ android {
         applicationId = "com.alpha.player"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.0.0"
+        versionCode = 5
+        versionName = "1.1.0"
     }
 
     androidResources {
@@ -108,4 +108,6 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    // Vraie implémentation org.json pour les tests (celle d'Android est un bouchon en test unitaire).
+    testImplementation("org.json:json:20240303")
 }

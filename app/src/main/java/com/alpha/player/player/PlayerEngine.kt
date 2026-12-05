@@ -128,6 +128,10 @@ class PlayerEngine(
     private var ticking = false
     private var weakWifiPrecaution = false
     private var lastVideoHeight = 0
+
+    /** Vrai quand l'adresse en cours de lecture est en HTTPS (lu par les sources de données). */
+    @Volatile
+    private var secureSource = false
     private val guard = LoopGuard()
     private val pilot get() = settings.autoPilot
 
@@ -355,13 +359,21 @@ class PlayerEngine(
                 },
             )
 
-        val http = DefaultHttpDataSource.Factory()
-            .setUserAgent(USER_AGENT)
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(timeouts.connectMs)
-            .setReadTimeoutMs(timeouts.readMs)
-        val base = DefaultDataSource.Factory(ctx, http)
-        val dataSources = DataSource.Factory { ThrottlingDataSource(base.createDataSource(), sim) }
+        // Un flux demandé en HTTPS ne doit jamais être redirigé vers du HTTP en clair : pour lui,
+        // les redirections changeant de protocole sont refusées. Un flux HTTP peut, lui, monter en HTTPS.
+        fun httpFactory(crossProtocol: Boolean) = DefaultDataSource.Factory(
+            ctx,
+            DefaultHttpDataSource.Factory()
+                .setUserAgent(USER_AGENT)
+                .setAllowCrossProtocolRedirects(crossProtocol)
+                .setConnectTimeoutMs(timeouts.connectMs)
+                .setReadTimeoutMs(timeouts.readMs),
+        )
+        val open = httpFactory(true)
+        val strict = httpFactory(false)
+        val dataSources = DataSource.Factory {
+            ThrottlingDataSource((if (secureSource) strict else open).createDataSource(), sim)
+        }
 
         // MPEG-TS IPTV : démarrage sur image non-IDR et détection des unités d'accès,
         // pour un zapping plus rapide sur les flux mal segmentés.
@@ -422,6 +434,7 @@ class PlayerEngine(
         val r = request ?: return
         val p = player ?: return
         val c = r.candidates[candidate.coerceAtMost(r.candidates.size - 1)]
+        secureSource = c.url.startsWith("https://", ignoreCase = true)
         val item = MediaItem.Builder().setUri(c.url).apply { if (c.mime != null) setMimeType(c.mime) }.build()
         if (c.mime == SOURCE_HLS || c.url.substringBefore('?').endsWith(".m3u8", true)) metrics?.streamType = "HLS"
         bufferingSince = now()

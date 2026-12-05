@@ -95,11 +95,8 @@ object RecoveryPlanner {
                 else -> RecoveryAction.FAIL
             }
             ErrorKind.AUTH -> if (consecutive <= 3) RecoveryAction.RETRY else RecoveryAction.FAIL
-            ErrorKind.NOT_FOUND -> when {
-                hasAlternate -> RecoveryAction.SWITCH_SOURCE
-                consecutive <= 2 -> RecoveryAction.RETRY
-                else -> RecoveryAction.FAIL
-            }
+            // Contenu absent du serveur : réessayer la même adresse ne sert à rien.
+            ErrorKind.NOT_FOUND -> if (hasAlternate) RecoveryAction.SWITCH_SOURCE else RecoveryAction.FAIL
             ErrorKind.SOURCE -> when {
                 hasAlternate -> RecoveryAction.SWITCH_SOURCE
                 isLive && consecutive <= 6 -> RecoveryAction.RETRY

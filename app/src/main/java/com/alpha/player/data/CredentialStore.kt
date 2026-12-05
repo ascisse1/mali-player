@@ -39,14 +39,74 @@ class CredentialStore(ctx: Context) {
             else -> Encryption.NONE_STORED
         }
 
+    /** Compte enregistré : [id] vide pour le premier compte (base de données d'origine). */
+    data class Stored(val id: String, val label: String, val account: Account) {
+        override fun toString() = "Stored($id)"
+    }
+
+    private var cache: Pair<String, List<Stored>>? = null
+
+    /** Identifiant du compte actif ; il détermine la base de données et les réglages propres au compte. */
+    val activeId: String get() = state().first
+
+    @Synchronized
+    fun accounts(): List<Stored> = state().second
+
+    @Synchronized
+    fun load(): Account? = state().let { (active, list) -> list.firstOrNull { it.id == active }?.account }
+
+    /** Remplace le compte actif (ou crée le premier). */
+    @Synchronized
     fun save(account: Account) {
-        val json = JSONObject()
-        when (account) {
-            is Account.Xtream -> json.put("k", "x").put("b", account.account.baseUrl)
-                .put("u", account.account.username).put("p", account.account.password)
-            is Account.M3u -> json.put("k", "m").put("url", account.url)
+        val (active, list) = state()
+        val entry = Stored(active, labelFor(account), account)
+        write(active, if (list.any { it.id == active }) list.map { if (it.id == active) entry else it } else list + entry)
+    }
+
+    /** Ajoute un compte et le rend actif. Retourne son identifiant. */
+    @Synchronized
+    fun add(account: Account): String {
+        val (_, list) = state()
+        var id = java.util.UUID.randomUUID().toString().take(8)
+        while (list.any { it.id == id }) id = java.util.UUID.randomUUID().toString().take(8)
+        write(id, list + Stored(id, labelFor(account), account))
+        return id
+    }
+
+    @Synchronized
+    fun setActive(id: String) {
+        val (_, list) = state()
+        if (list.any { it.id == id }) write(id, list)
+    }
+
+    /** Retire un compte ; si c'était le compte actif, le premier restant le devient. */
+    @Synchronized
+    fun remove(id: String) {
+        val (active, list) = state()
+        val rest = list.filterNot { it.id == id }
+        if (rest.isEmpty()) {
+            clear()
+        } else {
+            write(if (active == id) rest.first().id else active, rest)
         }
-        val plain = json.toString().toByteArray(Charsets.UTF_8)
+    }
+
+    private fun toJson(account: Account): JSONObject = when (account) {
+        is Account.Xtream -> JSONObject().put("k", "x").put("b", account.account.baseUrl)
+            .put("u", account.account.username).put("p", account.account.password)
+        is Account.M3u -> JSONObject().put("k", "m").put("url", account.url)
+    }
+
+    private fun fromJson(json: JSONObject): Account? = when (json.optString("k")) {
+        "x" -> Account.Xtream(XtreamAccount(json.getString("b"), json.getString("u"), json.getString("p")))
+        "m" -> Account.M3u(json.getString("url"))
+        else -> null
+    }
+
+    private fun write(active: String, list: List<Stored>) {
+        val array = org.json.JSONArray()
+        for (s in list) array.put(toJson(s.account).put("id", s.id).put("label", s.label))
+        val plain = JSONObject().put("active", active).put("accounts", array).toString().toByteArray(Charsets.UTF_8)
         val edit = prefs.edit()
         try {
             val cipher = Cipher.getInstance(TRANSFORM)
@@ -59,35 +119,58 @@ class CredentialStore(ctx: Context) {
             edit.putString(MODE, "plain").remove(IV)
                 .putString(DATA, Base64.encodeToString(plain, Base64.NO_WRAP))
         }
-        edit.apply()
+        // Écriture immédiate : l'application peut redémarrer juste après un changement de compte.
+        edit.commit()
+        cache = active to list
     }
 
-    fun load(): Account? {
-        val data = prefs.getString(DATA, null) ?: return null
-        return try {
-            val bytes = Base64.decode(data, Base64.NO_WRAP)
-            val plain = if (prefs.getString(MODE, null) == "ks") {
-                val iv = Base64.decode(prefs.getString(IV, null), Base64.NO_WRAP)
-                val cipher = Cipher.getInstance(TRANSFORM)
-                cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
-                cipher.doFinal(bytes)
-            } else {
-                bytes
+    private fun state(): Pair<String, List<Stored>> {
+        cache?.let { return it }
+        val data = prefs.getString(DATA, null)
+        val result: Pair<String, List<Stored>> = if (data == null) {
+            "" to emptyList()
+        } else {
+            try {
+                val bytes = Base64.decode(data, Base64.NO_WRAP)
+                val plain = if (prefs.getString(MODE, null) == "ks") {
+                    val iv = Base64.decode(prefs.getString(IV, null), Base64.NO_WRAP)
+                    val cipher = Cipher.getInstance(TRANSFORM)
+                    cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
+                    cipher.doFinal(bytes)
+                } else {
+                    bytes
+                }
+                parse(JSONObject(String(plain, Charsets.UTF_8)))
+            } catch (_: Exception) {
+                // Clé invalidée (réinitialisation du Keystore) : il faudra se reconnecter.
+                "" to emptyList()
             }
-            val json = JSONObject(String(plain, Charsets.UTF_8))
-            when (json.getString("k")) {
-                "x" -> Account.Xtream(XtreamAccount(json.getString("b"), json.getString("u"), json.getString("p")))
-                "m" -> Account.M3u(json.getString("url"))
-                else -> null
-            }
-        } catch (_: Exception) {
-            // Clé invalidée (réinitialisation du Keystore) : il faudra se reconnecter.
-            null
         }
+        cache = result
+        return result
     }
 
+    /** Lit le format à plusieurs comptes, ou l'ancien format à compte unique (versions 1.0.x). */
+    private fun parse(json: JSONObject): Pair<String, List<Stored>> {
+        val array = json.optJSONArray("accounts")
+        if (array == null) {
+            val single = fromJson(json) ?: return "" to emptyList()
+            return "" to listOf(Stored("", labelFor(single), single))
+        }
+        val list = ArrayList<Stored>()
+        for (i in 0 until array.length()) {
+            val o = array.getJSONObject(i)
+            val account = fromJson(o) ?: continue
+            list += Stored(o.optString("id"), o.optString("label").ifEmpty { labelFor(account) }, account)
+        }
+        val active = json.optString("active")
+        return (if (list.any { it.id == active }) active else list.firstOrNull()?.id.orEmpty()) to list
+    }
+
+    @Synchronized
     fun clear() {
-        prefs.edit().clear().apply()
+        cache = null
+        prefs.edit().clear().commit()
         runCatching { KeyStore.getInstance(STORE).apply { load(null) }.deleteEntry(ALIAS) }
     }
 
@@ -105,12 +188,23 @@ class CredentialStore(ctx: Context) {
         return gen.generateKey()
     }
 
-    private companion object {
-        const val STORE = "AndroidKeyStore"
-        const val ALIAS = "alpha_credentials"
-        const val TRANSFORM = "AES/GCM/NoPadding"
-        const val MODE = "mode"
-        const val IV = "iv"
-        const val DATA = "data"
+    companion object {
+        /** Nom affiché d'un compte : « utilisateur @ serveur », sans mot de passe. */
+        fun labelFor(account: Account): String = when (account) {
+            is Account.Xtream -> account.account.username + " @ " + hostOf(account.account.baseUrl)
+            is Account.M3u -> if (account.url.startsWith("content://")) "M3U (fichier)" else "M3U @ " + hostOf(account.url)
+        }
+
+        private fun hostOf(url: String): String =
+            runCatching { java.net.URI(url.trim()).host }.getOrNull() ?: url.substringAfter("://").substringBefore('/').substringBefore('?')
+
+        fun databaseName(accountId: String) = if (accountId.isEmpty()) "alpha.db" else "alpha_$accountId.db"
+
+        private const val STORE = "AndroidKeyStore"
+        private const val ALIAS = "alpha_credentials"
+        private const val TRANSFORM = "AES/GCM/NoPadding"
+        private const val MODE = "mode"
+        private const val IV = "iv"
+        private const val DATA = "data"
     }
 }

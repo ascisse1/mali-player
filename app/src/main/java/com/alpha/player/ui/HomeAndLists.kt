@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
@@ -29,10 +30,10 @@ fun Activity.openTile(tile: Tile) {
     when (val ref = tile.ref) {
         is StreamEntity -> {
             val go = {
-                if (ref.type == StreamType.SERIES) {
-                    startActivity(SeriesActivity.intent(this, ref.id, ref.name, ref.icon))
-                } else {
-                    startActivity(PlayerActivity.intent(this, ref.type, ref.id))
+                when (ref.type) {
+                    StreamType.SERIES -> startActivity(SeriesActivity.intent(this, ref.id, ref.name, ref.icon))
+                    StreamType.VOD -> startActivity(DetailActivity.intent(this, ref.id))
+                    else -> startActivity(PlayerActivity.intent(this, ref.type, ref.id))
                 }
             }
             (this as androidx.lifecycle.LifecycleOwner).lifecycleScope.launch {
@@ -41,7 +42,7 @@ fun Activity.openTile(tile: Tile) {
             }
         }
         is HistoryEntity -> startActivity(
-            PlayerActivity.intent(this, ref.type, ref.id, ref.name, ref.icon, ref.ext, resume = true),
+            PlayerActivity.intent(this, ref.type, ref.id, ref.name, ref.icon, ref.ext, resume = true, parentId = ref.parentId),
         )
     }
 }
@@ -49,18 +50,22 @@ fun Activity.openTile(tile: Tile) {
 data class HomeUi(
     val account: String = "",
     val counts: IntArray = IntArray(3),
-    val history: List<HistoryEntity> = emptyList(),
-    val favorites: List<StreamEntity> = emptyList(),
+    /** Rangées de l'accueil : titre, type de carte (vrai = affiche), contenu. */
+    val rows: List<HomeRow> = emptyList(),
+    val update: String = "",
     val hasLastChannel: Boolean = false,
     val categories: List<Pair<String, String>> = emptyList(),
     val syncing: Boolean = false,
     val message: String? = null,
 )
 
+data class HomeRow(val title: Int, val posters: Boolean, val tiles: List<Tile>)
+
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val graph = app.graph
     private val repo = graph.repo
     val ui = MutableStateFlow(HomeUi())
+    private var autoSynced = false
 
     fun load() {
         viewModelScope.launch {
@@ -77,11 +82,32 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 ctx.getString(R.string.home_account_m3u)
             }
             val dao = repo.dao
+            val showAdult = !s.hideAdult
+            val counts = intArrayOf(dao.count(StreamType.LIVE), dao.count(StreamType.VOD), dao.count(StreamType.SERIES))
+            // Compte tout juste ajouté : son catalogue est chargé dès l'arrivée sur l'accueil.
+            if (counts.sum() == 0 && s.lastSync(StreamType.LIVE) == 0L && !autoSynced) {
+                autoSynced = true
+                refreshCatalog()
+                return@launch
+            }
+            val locked = HashSet<Pair<Int, String>>()
+            for (t in 0..2) dao.lockedCategoryIds(t).forEach { locked += t to it }
+            fun List<StreamEntity>.open() = filterNot { (it.type to it.categoryId) in locked }.map { it.tile() }
+            val rows = ArrayList<HomeRow>()
+            dao.inProgress(20).map { it.tile() }.takeIf { it.isNotEmpty() }?.let { rows += HomeRow(R.string.row_resume, true, it) }
+            dao.recentLive(12).mapNotNull { dao.stream(StreamType.LIVE, it) }.filter { showAdult || !it.adult }.open()
+                .takeIf { it.isNotEmpty() }?.let { rows += HomeRow(R.string.row_recent_channels, false, it) }
+            dao.favorites(StreamType.LIVE, showAdult, 20, 0).open().takeIf { it.isNotEmpty() }?.let { rows += HomeRow(R.string.row_fav_channels, false, it) }
+            (dao.favorites(StreamType.VOD, showAdult, 20, 0) + dao.favorites(StreamType.SERIES, showAdult, 20, 0)).open()
+                .takeIf { it.isNotEmpty() }?.let { rows += HomeRow(R.string.row_my_list, true, it) }
+            dao.recentlyAdded(StreamType.VOD, showAdult, 20).open().takeIf { it.isNotEmpty() }?.let { rows += HomeRow(R.string.row_new_movies, true, it) }
+            dao.recentlyAdded(StreamType.SERIES, showAdult, 20).open().takeIf { it.isNotEmpty() }?.let { rows += HomeRow(R.string.row_new_series, true, it) }
+            val newer = s.availableVersion.takeIf { it.isNotEmpty() && com.alpha.player.core.VersionCompare.isNewer(it, com.alpha.player.BuildConfig.VERSION_NAME) }
             ui.value = ui.value.copy(
                 account = account,
-                counts = intArrayOf(dao.count(StreamType.LIVE), dao.count(StreamType.VOD), dao.count(StreamType.SERIES)),
-                history = dao.history(15, 0),
-                favorites = dao.favorites(-1, !s.hideAdult, 15, 0),
+                counts = counts,
+                rows = rows,
+                update = newer.orEmpty(),
                 hasLastChannel = s.lastChannelId > 0 && dao.stream(StreamType.LIVE, s.lastChannelId) != null,
                 categories = repo.visibleCategories(StreamType.LIVE).take(14).map { it.id to it.name },
             )
@@ -118,12 +144,8 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val b = FragmentHomeBinding.bind(view)
         val ctx = requireContext()
-        val historyAdapter = TileAdapter(R.layout.item_card, onClick = { requireActivity().openTile(it) })
-        val favoritesAdapter = TileAdapter(R.layout.item_card, onClick = { requireActivity().openTile(it) })
-        b.history.layoutManager = LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false)
-        b.history.adapter = historyAdapter
-        b.favorites.layoutManager = LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false)
-        b.favorites.adapter = favoritesAdapter
+        val open: (Tile) -> Unit = { requireActivity().openTile(it) }
+        b.update.setOnClickListener { UpdateUi.run(requireActivity() as androidx.appcompat.app.AppCompatActivity) }
 
         b.resumeLast.setOnClickListener {
             val id = graph.settings.lastChannelId
@@ -134,13 +156,14 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             val enter = event?.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN
             val text = v.text.toString().trim()
             if ((actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH || enter) && text.isNotEmpty()) {
-                (activity as? MainActivity)?.openLive(query = text)
+                (activity as? MainActivity)?.openSearch(text)
                 true
             } else {
                 false
             }
         }
         var shownCategories: List<Pair<String, String>>? = null
+        var shownRows: List<HomeRow>? = null
 
         viewLifecycleOwner.lifecycleScope.launch {
             vm.ui.collect { ui ->
@@ -161,10 +184,32 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                     }
                     b.categoriesTitle.visibility = if (ui.categories.isEmpty()) View.GONE else View.VISIBLE
                 }
-                historyAdapter.submit(ui.history.map { it.tile() })
-                favoritesAdapter.submit(ui.favorites.map { it.tile() })
-                b.historyEmpty.visibility = if (ui.history.isEmpty()) View.VISIBLE else View.GONE
-                b.favoritesEmpty.visibility = if (ui.favorites.isEmpty()) View.VISIBLE else View.GONE
+                b.update.visibility = if (ui.update.isEmpty()) View.GONE else View.VISIBLE
+                b.update.text = getString(R.string.update_available_short, ui.update)
+                // Les rangées ne sont reconstruites que si leur contenu a changé (le focus est préservé).
+                if (ui.rows != shownRows) {
+                    shownRows = ui.rows
+                    b.rows.removeAllViews()
+                    for (row in ui.rows) {
+                        val v = layoutInflater.inflate(R.layout.item_showcase_row, b.rows, false)
+                        v.findViewById<android.widget.TextView>(R.id.title).apply {
+                            setText(row.title)
+                            (layoutParams as ViewGroup.MarginLayoutParams).marginStart = 0
+                        }
+                        val list = v.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.rowList)
+                        list.setPadding(0, 0, 0, 0)
+                        if (!row.posters) list.layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                        list.layoutManager = LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false)
+                        list.itemAnimator = null
+                        list.adapter = TileAdapter(
+                            if (row.posters) R.layout.item_poster_card else R.layout.item_card,
+                            onClick = open,
+                            focusScale = if (row.posters) 1.07f else 1.05f,
+                        ).also { it.submit(row.tiles) }
+                        b.rows.addView(v)
+                    }
+                    b.rowsEmpty.visibility = if (ui.rows.isEmpty() && !ui.syncing) View.VISIBLE else View.GONE
+                }
             }
         }
     }

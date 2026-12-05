@@ -38,6 +38,10 @@ class SettingsFragment : Fragment(R.layout.fragment_list) {
         b.action.visibility = View.GONE
         b.hint.visibility = View.GONE
         render()
+        viewLifecycleOwner.lifecycleScope.launch {
+            hiddenCount = graph.repo.dao.hiddenCategoryCount()
+            if (hiddenCount > 0) render()
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -73,6 +77,16 @@ class SettingsFragment : Fragment(R.layout.fragment_list) {
         },
     )
 
+    private var hiddenCount = 0
+
+    private fun aspectLabel(mode: Int) = getString(
+        when (mode) {
+            3 -> R.string.aspect_fill
+            4 -> R.string.aspect_zoom
+            else -> R.string.aspect_fit
+        },
+    )
+
     private fun langLabel(tag: String) = getString(languages.firstOrNull { it.first == tag }?.second ?: R.string.lang_default)
 
     private fun render() {
@@ -97,8 +111,11 @@ class SettingsFragment : Fragment(R.layout.fragment_list) {
             ),
             "language",
         )
+        rows += TextRow(getString(R.string.set_auto_next), onOff(s.autoNextEpisode), "auto_next")
+        rows += TextRow(getString(R.string.set_aspect), aspectLabel(s.defaultResizeMode), "aspect")
         rows += TextRow(getString(R.string.set_parental), getString(if (s.hasPin) R.string.pin_set else R.string.pin_unset), "pin")
         rows += TextRow(getString(R.string.set_hide_adult), onOff(s.hideAdult), "adult")
+        rows += TextRow(getString(R.string.set_hidden), getString(R.string.set_hidden_count, hiddenCount), "hidden")
         rows += TextRow(getString(R.string.set_clear_fav), null, "clear_fav")
         rows += TextRow(getString(R.string.set_refresh), null, "refresh")
         rows += TextRow(getString(R.string.set_section_advanced), if (advanced) "▲" else "▼", "advanced")
@@ -107,6 +124,12 @@ class SettingsFragment : Fragment(R.layout.fragment_list) {
             rows += TextRow(getString(R.string.set_retry_delay), getString(R.string.seconds, s.retryDelaySec), "retry")
             rows += TextRow(getString(R.string.set_live_format), formatLabel(s.liveFormat), "format")
         }
+        rows += TextRow(
+            getString(R.string.set_accounts),
+            graph.repo.savedAccounts().firstOrNull { it.id == graph.repo.activeAccountId }?.label,
+            "accounts",
+        )
+        rows += TextRow(getString(R.string.set_update), getString(R.string.set_update_value, com.alpha.player.BuildConfig.VERSION_NAME), "update")
         rows += TextRow(getString(R.string.set_logout), null, "logout")
         adapter.submit(rows)
     }
@@ -143,6 +166,13 @@ class SettingsFragment : Fragment(R.layout.fragment_list) {
             "format" -> R.string.set_live_format
             "advanced" -> R.string.set_section_advanced
             "clear_fav" -> R.string.set_clear_fav
+            "auto_next" -> R.string.set_auto_next
+            "aspect" -> R.string.set_aspect
+            "hidden" -> R.string.set_hidden
+            "accounts" -> R.string.set_accounts
+            "update" -> R.string.set_update
+            "audio_passthrough" -> R.string.set_audio_passthrough
+            "audio_software" -> R.string.set_audio_software
             else -> R.string.set_refresh
         },
     )
@@ -176,6 +206,43 @@ class SettingsFragment : Fragment(R.layout.fragment_list) {
                 Dialogs.choose(ctx, getString(R.string.set_live_format), values.map(::formatLabel), values.indexOf(s.liveFormat)) {
                     s.liveFormat = values[it]
                     refresh(id)
+                }
+            }
+            "auto_next" -> {
+                s.autoNextEpisode = !s.autoNextEpisode
+                refresh(id)
+            }
+            "aspect" -> {
+                val values = listOf(0, 3, 4)
+                Dialogs.choose(ctx, getString(R.string.set_aspect), values.map(::aspectLabel), values.indexOf(s.defaultResizeMode)) {
+                    s.defaultResizeMode = values[it]
+                    refresh(id)
+                }
+            }
+            "hidden" -> if (hiddenCount > 0) {
+                Dialogs.confirm(ctx, getString(R.string.set_hidden_restore)) {
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        graph.repo.dao.clearHiddenCategories()
+                        hiddenCount = 0
+                        refresh(id)
+                    }
+                }
+            } else {
+                ctx.toast(getString(R.string.set_hidden_none))
+            }
+            "update" -> UpdateUi.run(requireActivity() as androidx.appcompat.app.AppCompatActivity)
+            "accounts" -> Dialogs.requirePin(requireActivity()) {
+                val accounts = graph.repo.savedAccounts()
+                val active = graph.repo.activeAccountId
+                val labels = accounts.map { it.label } + getString(R.string.accounts_add)
+                Dialogs.choose(ctx, getString(R.string.set_accounts), labels, accounts.indexOfFirst { it.id == active }) { which ->
+                    when {
+                        which >= accounts.size -> startActivity(Intent(ctx, LoginActivity::class.java).putExtra(LoginActivity.EXTRA_ADD, true))
+                        accounts[which].id != active -> Dialogs.confirm(ctx, getString(R.string.accounts_switch, accounts[which].label)) {
+                            graph.repo.switchAccount(accounts[which].id)
+                            (ctx.applicationContext as AlphaApp).restart()
+                        }
+                    }
                 }
             }
             "audio_passthrough" -> {
@@ -265,7 +332,9 @@ class SettingsFragment : Fragment(R.layout.fragment_list) {
                 Dialogs.confirm(ctx, getString(R.string.logout_confirm)) {
                     requireActivity().lifecycleScope.launch {
                         graph.repo.logout()
-                        startActivity(Intent(ctx, LoginActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                        // Redémarrage : l'écran de connexion s'ouvre s'il ne reste aucun compte,
+                        // sinon l'application bascule sur le compte restant.
+                        (ctx.applicationContext as AlphaApp).restart()
                     }
                 }
             }

@@ -176,6 +176,9 @@ class XtreamApi(baseClient: OkHttpClient) {
     suspend fun seriesInfo(a: XtreamAccount, seriesId: Long): SeriesInfo =
         get(XtreamUrls.api(a, "get_series_info", "&series_id=$seriesId")) { XtreamParser.parseSeriesInfo(it) }
 
+    suspend fun vodInfo(a: XtreamAccount, vodId: Long): VodInfo =
+        get(XtreamUrls.api(a, "get_vod_info", "&vod_id=$vodId")) { XtreamParser.parseVodInfo(it) }
+
     suspend fun shortEpg(a: XtreamAccount, streamId: Long, limit: Int): List<EpgListing> =
         get(XtreamUrls.api(a, "get_short_epg", "&stream_id=$streamId&limit=$limit")) { XtreamParser.parseShortEpg(it) }
 

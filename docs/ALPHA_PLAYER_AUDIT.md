@@ -270,3 +270,33 @@ Toujours non vérifié : H96 MAX réel, APK de release, séries, EPG, lecture d'
 - Vérifié sur émulateur Android 14 avec l'APK finale : installation propre, lancement, connexion à une liste locale, lecture d'un flux AC-3 avec piste PCM 48 kHz active (décodeur FFmpeg chargé sous R8). Le son n'a pas été écouté (émulateur muet).
 - Non vérifié : tout essai sur la H96 MAX réelle (Android 11, 2 Go). La version ne peut pas être déclarée stable sur la box avant cet essai.
 - Risques connus inchangés : migration Room destructive, erreur 404 retentée deux fois, redirection HTTPS vers HTTP encore suivie pour la vidéo.
+
+## 17. Version 1.1.0 (5 décembre 2026) — essais sur émulateur uniquement
+
+Construction : `:app:testDebugUnitTest :app:assembleRelease`, 122 tests unitaires, 0 échec. APK signé avec la clé de publication.
+
+Essais réellement effectués (émulateur Android 14, écran 1920×1080, télécommande simulée par touches directionnelles, faux serveur Xtream local `testdata/fake_xtream.py`) :
+
+| Essai | Résultat |
+| --- | --- |
+| Mise à jour 1.0.0 → 1.1.0 par-dessus | compte, catalogue, favori et position de reprise conservés |
+| Vitrine Films : rangées, titre mis en avant, retour depuis une fiche | correct après correction (voir défauts) |
+| Fiche film : métadonnées, Ma liste | correct |
+| Fiche série : saisons, épisodes, lecture, compte à rebours, épisode suivant | correct |
+| Recherche globale, bouton vocal | résultats corrects ; le bouton ouvre la reconnaissance vocale du système |
+| Direct : numéros, zapping au chiffre, barre de programme, chaîne 404 | correct ; message « introuvable » sans boucle |
+| Lecteur : format d'image, vitesse 1,5×, minuterie de veille (réglage) | correct ; l'arrêt à l'échéance de la minuterie n'a pas été attendu |
+| Masquer une catégorie, la réafficher depuis Réglages | correct après correction |
+| Comptes : ajout (liste M3U), changement, déconnexion | correct après correction |
+| Vérification de mise à jour | « à jour » (la dernière version publiée est la 1.0.0) |
+
+Défauts trouvés pendant ces essais et corrigés :
+
+- Vitrine : les affiches recyclées entre rangées gardaient les écouteurs d'une autre rangée (mauvais titre mis en avant) ; la réserve de vues partagée a été retirée.
+- Comptes : le nouveau compte était écrit en différé et perdu au redémarrage de l'application ; l'écriture est maintenant immédiate.
+- Menu latéral : après le rechargement d'une liste ou la fermeture d'une boîte de dialogue, le focus retombait sur « Accueil » et changeait d'onglet ; un onglet ne change plus que sur une touche de la télécommande.
+- Recherche et connexion : le focus s'arrêtait sur la zone défilante vide.
+- Fiche série : le focus initial allait sur « Ma liste » au lieu de « Lecture ».
+- Direct : le marqueur d'échec n'apparaissait qu'au redémarrage ; il est relu au retour du lecteur (cette relecture immédiate n'a pas été observée en essai).
+
+Non vérifié : tout essai sur la box H96 MAX (performances, mémoire, fluidité de la vitrine avec un vrai catalogue de plusieurs dizaines de milliers de titres, recherche vocale) ; téléchargement et installation d'une mise à jour réelle (aucune version plus récente n'est publiée) ; arrêt effectif par la minuterie de veille. La version 1.1.0 ne peut pas être déclarée stable avant ces essais.

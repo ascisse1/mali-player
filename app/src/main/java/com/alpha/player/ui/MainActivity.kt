@@ -23,11 +23,12 @@ class MainActivity : AppCompatActivity() {
 
     private val tabs = listOf(
         Tab(R.string.nav_home, R.drawable.ic_nav_home) { HomeFragment() },
+        Tab(R.string.nav_search, R.drawable.ic_nav_search) { SearchFragment.create(searchQuery) },
         Tab(R.string.nav_live, R.drawable.ic_nav_live) { BrowseFragment.create(StreamType.LIVE, liveQuery, liveCategory) },
         Tab(R.string.nav_epg, R.drawable.ic_nav_guide) { EpgFragment() },
         Tab(R.string.nav_favorites, R.drawable.ic_nav_star) { ListFragment.create(ListFragment.FAVORITES) },
-        Tab(R.string.nav_movies, R.drawable.ic_nav_movie) { BrowseFragment.create(StreamType.VOD) },
-        Tab(R.string.nav_series, R.drawable.ic_nav_series) { BrowseFragment.create(StreamType.SERIES) },
+        Tab(R.string.nav_movies, R.drawable.ic_nav_movie) { ShowcaseFragment.create(StreamType.VOD) },
+        Tab(R.string.nav_series, R.drawable.ic_nav_series) { ShowcaseFragment.create(StreamType.SERIES) },
         Tab(R.string.nav_history, R.drawable.ic_nav_history) { ListFragment.create(ListFragment.HISTORY) },
         Tab(R.string.nav_pilot, R.drawable.ic_nav_pilot) { AutoPilotFragment() },
         Tab(R.string.nav_settings, R.drawable.ic_nav_settings) { SettingsFragment() },
@@ -46,6 +47,22 @@ class MainActivity : AppCompatActivity() {
         show(LIVE_TAB)
         liveQuery = null
         liveCategory = null
+    }
+
+    private var searchQuery: String? = null
+
+    /** Ouvre la recherche globale (chaînes, films, séries), éventuellement sur un texte déjà saisi. */
+    fun openSearch(query: String? = null) {
+        searchQuery = query
+        if (current == SEARCH_TAB) current = -1
+        show(SEARCH_TAB)
+        searchQuery = null
+    }
+
+    /** Ouvre un onglet par son titre (raccourcis de l'accueil). */
+    fun openTab(title: Int) {
+        val index = tabs.indexOfFirst { it.title == title }
+        if (index >= 0) show(index)
     }
 
     // --- État de connexion du menu : uniquement des valeurs lues ou mesurées ---------------
@@ -131,11 +148,24 @@ class MainActivity : AppCompatActivity() {
             view.setOnFocusChangeListener { _, focused ->
                 pending?.let(handler::removeCallbacks)
                 if (focused && index != current) {
-                    pending = Runnable { show(index) }.also { handler.postDelayed(it, 280) }
+                    // Vérifié à l'échéance : le focus a pu être renvoyé aussitôt sur l'onglet en cours
+                    // (liste rechargée, boîte de dialogue fermée) sans que cet onglet soit demandé.
+                    pending = Runnable { if (view.isFocused) show(index) }.also { handler.postDelayed(it, 280) }
                 }
             }
             b.nav.addView(view)
             navViews += view
+        }
+
+        // Quitter le contenu vers la gauche ramène toujours sur l'onglet en cours, jamais sur
+        // l'onglet voisin (ce qui changerait d'écran sans que l'utilisateur l'ait demandé).
+        b.root.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
+            // (old == null : le focus avait disparu, par exemple après le rechargement d'une liste.)
+            // Un autre onglet ne prend le focus que par une touche de la télécommande dans le menu.
+            val byKey = old in navViews && SystemClock.uptimeMillis() - lastNavKeyAt < 400
+            if (new in navViews && !byKey && current in navViews.indices && new !== navViews[current]) {
+                navViews[current].requestFocus()
+            }
         }
 
         val restored = savedInstanceState?.getInt(KEY_TAB, -1) ?: -1
@@ -156,10 +186,22 @@ class MainActivity : AppCompatActivity() {
 
         if (savedInstanceState == null) {
             lifecycleScope.launch { graph.repo.purgeOldEpg() }
+            checkUpdateQuietly()
             val last = graph.settings.lastChannelId
             if (graph.settings.resumeLastChannel && last > 0) {
                 startActivity(PlayerActivity.intent(this, StreamType.LIVE, last))
             }
+        }
+    }
+
+    /** Une fois par jour au plus : note la version disponible, sans rien télécharger ni interrompre. */
+    private fun checkUpdateQuietly() {
+        val s = graph.settings
+        if (System.currentTimeMillis() - s.lastUpdateCheck < DAY_MS) return
+        lifecycleScope.launch {
+            val info = runCatching { graph.updater.latest() }.getOrNull() ?: return@launch
+            s.lastUpdateCheck = System.currentTimeMillis()
+            s.availableVersion = info.version
         }
     }
 
@@ -174,6 +216,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun markSelected() {
         navViews.forEachIndexed { i, v -> v.isSelected = i == current }
+    }
+
+    private var lastNavKeyAt = 0L
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.action == android.view.KeyEvent.ACTION_DOWN) lastNavKeyAt = SystemClock.uptimeMillis()
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -199,6 +248,8 @@ class MainActivity : AppCompatActivity() {
 
     private companion object {
         const val KEY_TAB = "tab"
-        const val LIVE_TAB = 1
+        const val SEARCH_TAB = 1
+        const val LIVE_TAB = 2
+        const val DAY_MS = 24 * 3_600_000L
     }
 }

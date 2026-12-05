@@ -9,6 +9,15 @@ import java.security.MessageDigest
 class Settings(ctx: Context) {
     private val p = ctx.getSharedPreferences("alpha_settings", Context.MODE_PRIVATE)
 
+    /**
+     * Compte actif : les informations propres à un compte (expiration, dates de synchronisation,
+     * dernière chaîne) sont rangées sous ce suffixe. Vide pour le premier compte.
+     */
+    @Volatile
+    var scope: String = ""
+
+    private fun k(name: String) = if (scope.isEmpty()) name else "$name@$scope"
+
     var profile: PlaybackProfile
         get() = runCatching { PlaybackProfile.valueOf(p.getString("profile", "AUTO")!!) }.getOrDefault(PlaybackProfile.AUTO)
         set(v) = p.edit().putString("profile", v.name).apply()
@@ -49,8 +58,8 @@ class Settings(ctx: Context) {
         set(v) = p.edit().putBoolean("resume_last", v).apply()
 
     var lastChannelId: Long
-        get() = p.getLong("last_channel", -1)
-        set(v) = p.edit().putLong("last_channel", v).apply()
+        get() = p.getLong(k("last_channel"), -1)
+        set(v) = p.edit().putLong(k("last_channel"), v).apply()
 
     /** "" = langue du système, sinon "fr" / "en". */
     var language: String
@@ -79,6 +88,24 @@ class Settings(ctx: Context) {
         get() = p.getBoolean("stats_overlay", false)
         set(v) = p.edit().putBoolean("stats_overlay", v).apply()
 
+    /** Format d'image par défaut (valeurs AspectRatioFrameLayout : 0 adapté, 3 étiré, 4 zoom). */
+    var defaultResizeMode: Int
+        get() = p.getInt("resize_mode", 0)
+        set(v) = p.edit().putInt("resize_mode", v).apply()
+
+    var autoNextEpisode: Boolean
+        get() = p.getBoolean("auto_next", true)
+        set(v) = p.edit().putBoolean("auto_next", v).apply()
+
+    /** Dernière vérification de mise à jour (ms) et version trouvée. */
+    var lastUpdateCheck: Long
+        get() = p.getLong("update_check", 0)
+        set(v) = p.edit().putLong("update_check", v).apply()
+
+    var availableVersion: String
+        get() = p.getString("update_version", "")!!
+        set(v) = p.edit().putString("update_version", v).apply()
+
     // --- Contrôle parental -----------------------------------------------------------------
     var hideAdult: Boolean
         get() = p.getBoolean("hide_adult", true)
@@ -102,22 +129,22 @@ class Settings(ctx: Context) {
 
     // --- Informations de compte (non secrètes) ---------------------------------------------
     var accountExpirySec: Long
-        get() = p.getLong("acc_exp", 0)
-        set(v) = p.edit().putLong("acc_exp", v).apply()
+        get() = p.getLong(k("acc_exp"), 0)
+        set(v) = p.edit().putLong(k("acc_exp"), v).apply()
 
     var accountMaxConnections: Int
-        get() = p.getInt("acc_max", 0)
-        set(v) = p.edit().putInt("acc_max", v).apply()
+        get() = p.getInt(k("acc_max"), 0)
+        set(v) = p.edit().putInt(k("acc_max"), v).apply()
 
     var allowedFormats: List<String>
-        get() = p.getString("acc_formats", "")!!.split(',').filter { it.isNotBlank() }
-        set(v) = p.edit().putString("acc_formats", v.joinToString(",")).apply()
+        get() = p.getString(k("acc_formats"), "")!!.split(',').filter { it.isNotBlank() }
+        set(v) = p.edit().putString(k("acc_formats"), v.joinToString(",")).apply()
 
-    fun lastSync(type: Int): Long = p.getLong("sync_$type", 0)
-    fun setLastSync(type: Int, at: Long) = p.edit().putLong("sync_$type", at).apply()
+    fun lastSync(type: Int): Long = p.getLong(k("sync_$type"), 0)
+    fun setLastSync(type: Int, at: Long) = p.edit().putLong(k("sync_$type"), at).apply()
 
     fun clearAccountData() {
-        p.edit().remove("acc_exp").remove("acc_max").remove("acc_formats").remove("last_channel")
-            .remove("sync_0").remove("sync_1").remove("sync_2").apply()
+        p.edit().remove(k("acc_exp")).remove(k("acc_max")).remove(k("acc_formats")).remove(k("last_channel"))
+            .remove(k("sync_0")).remove(k("sync_1")).remove(k("sync_2")).apply()
     }
 }

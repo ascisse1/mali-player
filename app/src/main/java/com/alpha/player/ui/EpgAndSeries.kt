@@ -1,12 +1,8 @@
 package com.alpha.player.ui
 
 import android.app.Application
-import android.content.Context
-import android.content.Intent
 import android.os.Bundle
 import android.view.View
-import androidx.activity.viewModels
-import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.AndroidViewModel
@@ -19,9 +15,7 @@ import com.alpha.player.data.db.EpgEntity
 import com.alpha.player.data.db.StreamEntity
 import com.alpha.player.data.db.StreamType
 import com.alpha.player.data.xtream.ApiException
-import com.alpha.player.data.xtream.Episode
 import com.alpha.player.data.xtream.SeriesInfo
-import com.alpha.player.databinding.ActivitySeriesBinding
 import com.alpha.player.databinding.FragmentEpgBinding
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -130,7 +124,12 @@ class EpgFragment : Fragment(R.layout.fragment_epg) {
                     programs.orEmpty().map { p ->
                         val live = p.startMs <= now && p.endMs > now
                         TextRow(
-                            title = (if (live) "● " else "") + p.title,
+                            // Émission en cours : repérée et accompagnée de son avancement.
+                            title = if (live) {
+                                "● ${p.title}  ·  ${(now - p.startMs) * 100 / (p.endMs - p.startMs).coerceAtLeast(1)} %"
+                            } else {
+                                p.title
+                            },
                             value = "${time.format(Date(p.startMs))} – ${hour.format(Date(p.endMs))}" +
                                 (p.description?.let { "\n$it" } ?: ""),
                         )
@@ -172,77 +171,5 @@ class SeriesViewModel(app: Application) : AndroidViewModel(app) {
 
     fun pickSeason(season: Int) {
         (ui.value as? SeriesUi.Ready)?.let { ui.value = it.copy(season = season) }
-    }
-}
-
-/** Écran 9 (détail) — saisons et épisodes d'une série, chargés à la demande. */
-class SeriesActivity : AppCompatActivity() {
-    private val vm: SeriesViewModel by viewModels()
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        val b = ActivitySeriesBinding.inflate(layoutInflater)
-        setContentView(b.root)
-        val seriesId = intent.getLongExtra(EXTRA_ID, -1)
-        val name = intent.getStringExtra(EXTRA_NAME).orEmpty()
-        val icon = intent.getStringExtra(EXTRA_ICON)
-        b.title.text = name
-
-        val seasonsAdapter = TextRowAdapter(R.layout.item_category, onClick = { row -> vm.pickSeason(row.id.toInt()) })
-        b.seasons.layoutManager = LinearLayoutManager(this)
-        b.seasons.adapter = seasonsAdapter
-
-        val episodesAdapter = TextRowAdapter(R.layout.item_program, onClick = { row ->
-            (row.ref as? Episode)?.let { ep ->
-                val label = "$name · S%02dE%02d".format(ep.season, ep.number)
-                startActivity(PlayerActivity.intent(this, StreamType.EPISODE, ep.id, label, ep.image ?: icon, ep.ext))
-            }
-        })
-        b.episodes.layoutManager = LinearLayoutManager(this)
-        b.episodes.adapter = episodesAdapter
-
-        var shownSeasons: List<Int>? = null
-        lifecycleScope.launch {
-            vm.ui.collect { ui ->
-                b.progress.visibility = if (ui is SeriesUi.Loading) View.VISIBLE else View.GONE
-                when (ui) {
-                    is SeriesUi.Failed -> b.plot.text = apiMessage(ui.error)
-                    is SeriesUi.Ready -> {
-                        b.plot.text = ui.info.plot?.takeIf { it.isNotBlank() }
-                            ?: if (ui.info.episodes.isEmpty()) getString(R.string.series_empty) else ""
-                        if (ui.seasons !== shownSeasons) {
-                            shownSeasons = ui.seasons
-                            seasonsAdapter.selectedId = ui.season.toString()
-                            seasonsAdapter.submit(ui.seasons.map { TextRow(getString(R.string.season, it), id = it.toString()) })
-                            b.seasons.post { b.seasons.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus() }
-                        } else {
-                            seasonsAdapter.select(ui.season.toString())
-                        }
-                        episodesAdapter.submit(
-                            ui.info.episodes.filter { it.season == ui.season }.map { ep ->
-                                TextRow(
-                                    title = "${ep.number}. ${ep.title}",
-                                    value = listOfNotNull(
-                                        ep.durationSecs?.takeIf { it > 0 }?.let { formatDuration(it * 1000) },
-                                        ep.plot?.takeIf { it.isNotBlank() },
-                                    ).joinToString(" — ").ifEmpty { null },
-                                    ref = ep,
-                                )
-                            },
-                        )
-                    }
-                    else -> Unit
-                }
-            }
-        }
-        vm.load(seriesId)
-    }
-
-    companion object {
-        private const val EXTRA_ID = "id"
-        private const val EXTRA_NAME = "name"
-        private const val EXTRA_ICON = "icon"
-        fun intent(ctx: Context, id: Long, name: String, icon: String?) =
-            Intent(ctx, SeriesActivity::class.java).putExtra(EXTRA_ID, id).putExtra(EXTRA_NAME, name).putExtra(EXTRA_ICON, icon)
     }
 }
