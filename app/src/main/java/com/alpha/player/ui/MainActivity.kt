@@ -1,0 +1,204 @@
+package com.alpha.player.ui
+
+import android.content.Intent
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
+import android.os.SystemClock
+import android.view.LayoutInflater
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
+import com.alpha.player.R
+import com.alpha.player.data.db.StreamType
+import com.alpha.player.databinding.ActivityMainBinding
+import kotlinx.coroutines.launch
+
+/** Coquille principale : rail de navigation à gauche, un seul fragment de contenu à la fois. */
+class MainActivity : AppCompatActivity() {
+
+    private class Tab(val title: Int, val icon: Int, val create: () -> Fragment)
+
+    private val tabs = listOf(
+        Tab(R.string.nav_home, R.drawable.ic_nav_home) { HomeFragment() },
+        Tab(R.string.nav_live, R.drawable.ic_nav_live) { BrowseFragment.create(StreamType.LIVE, liveQuery, liveCategory) },
+        Tab(R.string.nav_epg, R.drawable.ic_nav_guide) { EpgFragment() },
+        Tab(R.string.nav_favorites, R.drawable.ic_nav_star) { ListFragment.create(ListFragment.FAVORITES) },
+        Tab(R.string.nav_movies, R.drawable.ic_nav_movie) { BrowseFragment.create(StreamType.VOD) },
+        Tab(R.string.nav_series, R.drawable.ic_nav_series) { BrowseFragment.create(StreamType.SERIES) },
+        Tab(R.string.nav_history, R.drawable.ic_nav_history) { ListFragment.create(ListFragment.HISTORY) },
+        Tab(R.string.nav_pilot, R.drawable.ic_nav_pilot) { AutoPilotFragment() },
+        Tab(R.string.nav_settings, R.drawable.ic_nav_settings) { SettingsFragment() },
+        Tab(R.string.nav_diag, R.drawable.ic_nav_diag) { DiagnosticsFragment() },
+    )
+
+    // Recherche ou catégorie demandée depuis l'accueil : consommée à l'ouverture de l'onglet Chaînes.
+    private var liveQuery: String? = null
+    private var liveCategory: String? = null
+
+    /** Depuis l'accueil : ouvre les chaînes en direct sur une recherche ou une catégorie. */
+    fun openLive(query: String? = null, category: String? = null) {
+        liveQuery = query
+        liveCategory = category
+        if (current == LIVE_TAB) current = -1
+        show(LIVE_TAB)
+        liveQuery = null
+        liveCategory = null
+    }
+
+    // --- État de connexion du menu : uniquement des valeurs lues ou mesurées ---------------
+
+    private val netTick = object : Runnable {
+        override fun run() {
+            renderNetwork()
+            handler.postDelayed(this, 5_000)
+        }
+    }
+
+    private fun renderNetwork() {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java)
+        val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+        var color = R.color.good
+        var signal = ""
+        val title = when {
+            caps == null -> { color = R.color.error; getString(R.string.net_offline) }
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> getString(R.string.net_ethernet)
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> {
+                @Suppress("DEPRECATION")
+                val rssi = applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)?.connectionInfo?.rssi ?: -127
+                val label = when {
+                    rssi >= -55 -> R.string.sig_excellent
+                    rssi >= -67 -> R.string.sig_good
+                    rssi >= -75 -> { color = R.color.warn; R.string.sig_fair }
+                    else -> { color = R.color.error; R.string.sig_weak }
+                }
+                if (rssi > -127) signal = "$rssi dBm · "
+                getString(R.string.net_wifi, getString(label))
+            }
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> getString(R.string.net_mobile)
+            else -> getString(R.string.net_other)
+        }
+        b.netTitle.text = title
+        val tint = androidx.core.content.ContextCompat.getColor(this, color)
+        b.netTitle.setTextColor(tint)
+        androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(b.netTitle, android.content.res.ColorStateList.valueOf(tint))
+        val rate = graph.stats.lastBitrateEstimate
+        b.netDetail.text = signal + if (rate != null && rate > 0) {
+            getString(R.string.net_rate, "%.1f".format(rate / 1e6))
+        } else {
+            getString(R.string.net_rate_none)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::b.isInitialized) {
+            handler.removeCallbacks(netTick)
+            netTick.run()
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        handler.removeCallbacks(netTick)
+    }
+
+    private lateinit var b: ActivityMainBinding
+    private val handler = Handler(Looper.getMainLooper())
+    private val navViews = ArrayList<TextView>()
+    private var current = -1
+    private var pending: Runnable? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (graph.repo.account() == null) {
+            startActivity(Intent(this, LoginActivity::class.java))
+            finish()
+            return
+        }
+        b = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(b.root)
+
+        val inflater = LayoutInflater.from(this)
+        tabs.forEachIndexed { index, tab ->
+            val view = inflater.inflate(R.layout.item_nav, b.nav, false) as TextView
+            view.setText(tab.title)
+            view.setCompoundDrawablesRelativeWithIntrinsicBounds(tab.icon, 0, 0, 0)
+            view.setOnClickListener { show(index) }
+            // Changement d'onglet au focus, temporisé : traverser le menu ne charge rien.
+            view.setOnFocusChangeListener { _, focused ->
+                pending?.let(handler::removeCallbacks)
+                if (focused && index != current) {
+                    pending = Runnable { show(index) }.also { handler.postDelayed(it, 280) }
+                }
+            }
+            b.nav.addView(view)
+            navViews += view
+        }
+
+        val restored = savedInstanceState?.getInt(KEY_TAB, -1) ?: -1
+        if (restored >= 0) {
+            current = restored
+            markSelected()
+        } else {
+            show(0)
+        }
+        navViews[current.coerceAtLeast(0)].requestFocus()
+
+        // Temps de lancement réel : du démarrage du processus à la première image de l'interface.
+        b.root.post {
+            if (graph.stats.appLaunchMs == null) {
+                graph.stats.appLaunchMs = SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()
+            }
+        }
+
+        if (savedInstanceState == null) {
+            lifecycleScope.launch { graph.repo.purgeOldEpg() }
+            val last = graph.settings.lastChannelId
+            if (graph.settings.resumeLastChannel && last > 0) {
+                startActivity(PlayerActivity.intent(this, StreamType.LIVE, last))
+            }
+        }
+    }
+
+    fun show(index: Int) {
+        if (index == current) return
+        current = index
+        markSelected()
+        supportFragmentManager.beginTransaction()
+            .replace(R.id.content, tabs[index].create())
+            .commitAllowingStateLoss()
+    }
+
+    private fun markSelected() {
+        navViews.forEachIndexed { i, v -> v.isSelected = i == current }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_TAB, current)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        handler.removeCallbacksAndMessages(null)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        val inNav = navViews.any { it.hasFocus() }
+        if (!inNav && current in navViews.indices) {
+            navViews[current].requestFocus()
+        } else {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
+        }
+    }
+
+    private companion object {
+        const val KEY_TAB = "tab"
+        const val LIVE_TAB = 1
+    }
+}

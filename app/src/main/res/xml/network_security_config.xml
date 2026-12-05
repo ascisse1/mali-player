@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    ALPHA PLAYER — politique réseau.
+    Décision du propriétaire du projet, 2026-12-04 (option B de docs/ALPHA_PLAYER_AUDIT.md, section 13) :
+    application à usage personnel, trafic HTTP en clair autorisé.
+
+    Raison : le fournisseur IPTV ne propose pas HTTPS et redirige chaque flux vers des domaines
+    relais qui changent en quelques minutes ; aucune liste fixe de domaines ne peut les couvrir
+    (essai réel : trois domaines en vingt minutes).
+
+    Les restrictions sont appliquées dans le code de l'application :
+      - HTTPS est toujours essayé en premier à la connexion (Repository.login) ;
+      - les appels portant les identifiants ne suivent une redirection que vers le même hôte,
+        et jamais de HTTPS vers HTTP (core/RedirectGuard) ;
+      - les listes M3U n'acceptent que des liens http/https (M3uParser).
+    La validation TLS n'est jamais désactivée : seuls les certificats système sont acceptés.
+
+    Risque résiduel : sur un fournisseur HTTP, identifiants et flux sont lisibles sur le réseau
+    local et par l'opérateur. Ne pas réutiliser ce mot de passe ailleurs.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

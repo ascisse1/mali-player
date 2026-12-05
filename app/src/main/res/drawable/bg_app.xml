@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape><solid android:color="@color/bg" /></shape></item>
+    <!-- Halo violet statique en bas à droite : aucun flou calculé à l'exécution. -->
+    <item>
+        <shape>
+            <gradient android:type="radial" android:gradientRadius="620dp" android:centerX="0.95" android:centerY="1.05"
+                android:startColor="@color/bg_glow" android:endColor="#0005061A" />
+        </shape>
+    </item>
+</layer-list>

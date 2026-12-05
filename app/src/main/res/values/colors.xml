@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Identité : bleu nuit profond, accent violet, touches cyan. -->
+    <color name="bg">#05061A</color>
+    <color name="bg_glow">#1B1147</color>
+    <color name="surface">#0B0D26</color>
+    <color name="surface_high">#14173A</color>
+    <color name="surface_focus">#262A66</color>
+    <color name="stroke_soft">#2A2F63</color>
+    <color name="accent">#8B5CF6</color>
+    <color name="accent_light">#A78BFA</color>
+    <color name="accent2">#22D3EE</color>
+    <color name="accent_dim">#668B5CF6</color>
+    <color name="text_primary">#F4F4FA</color>
+    <color name="text_secondary">#A2A6C8</color>
+    <color name="text_on_accent">#FFFFFF</color>
+    <color name="error">#FF7A8A</color>
+    <color name="good">#4ADE80</color>
+    <color name="warn">#FBBF24</color>
+    <color name="scrim">#D905061A</color>
+    <color name="scrim_light">#A605061A</color>
+    <color name="launcher_background">#050A1E</color>
+</resources>

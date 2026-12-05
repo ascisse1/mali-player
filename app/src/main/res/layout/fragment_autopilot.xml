@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="24dp"
+        android:paddingTop="20dp"
+        android:paddingEnd="24dp"
+        android:paddingBottom="24dp">
+
+        <TextView
+            style="@style/Title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/nav_pilot" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/toggle"
+                style="@style/AlphaButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+
+            <Button
+                android:id="@+id/doctor"
+                style="@style/AlphaButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/doctor_run" />
+
+            <Button
+                android:id="@+id/doctorDeep"
+                style="@style/AlphaButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/doctor_run_deep" />
+
+            <ProgressBar
+                android:id="@+id/progress"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/status"
+            style="@style/Muted"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingTop="2dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
+
+            <LinearLayout style="@style/Card">
+                <TextView style="@style/CardLabel" android:text="@string/card_playback" />
+                <TextView android:id="@+id/playbackValue" style="@style/CardValue" android:textSize="14sp" android:maxLines="2" />
+            </LinearLayout>
+
+            <LinearLayout style="@style/Card">
+                <TextView style="@style/CardLabel" android:text="@string/card_connection" />
+                <TextView android:id="@+id/connectionValue" style="@style/CardValue" />
+                <TextView android:id="@+id/connectionDetail" style="@style/CardDetail" />
+            </LinearLayout>
+
+            <LinearLayout style="@style/Card" android:layout_marginEnd="0dp">
+                <TextView style="@style/CardLabel" android:text="@string/card_incidents" />
+                <TextView android:id="@+id/incidentsValue" style="@style/CardValue" />
+                <TextView android:id="@+id/incidentsDetail" style="@style/CardDetail" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
+
+            <LinearLayout style="@style/Card">
+                <TextView style="@style/CardLabel" android:text="@string/card_server" />
+                <TextView android:id="@+id/serverValue" style="@style/CardValue" />
+                <TextView android:id="@+id/serverDetail" style="@style/CardDetail" />
+            </LinearLayout>
+
+            <LinearLayout style="@style/Card">
+                <TextView style="@style/CardLabel" android:text="@string/card_profile" />
+                <TextView android:id="@+id/profileValue" style="@style/CardValue" />
+                <TextView android:id="@+id/profileDetail" style="@style/CardDetail" />
+            </LinearLayout>
+
+            <LinearLayout style="@style/Card" android:layout_marginEnd="0dp">
+                <TextView style="@style/CardLabel" android:text="@string/card_stability" />
+                <TextView android:id="@+id/stabilityValue" style="@style/CardValue" />
+                <TextView android:id="@+id/stabilityDetail" style="@style/CardDetail" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView
+            style="@style/Section"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/doctor_title" />
+
+        <LinearLayout
+            android:id="@+id/diagnoses"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+        <TextView
+            style="@style/Section"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/pilot_interventions" />
+
+        <TextView
+            android:id="@+id/interventions"
+            style="@style/Body"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_item"
+            android:focusable="true"
+            android:lineSpacingExtra="3dp"
+            android:padding="12dp"
+            android:textSize="13sp" />
+    </LinearLayout>
+</ScrollView>
