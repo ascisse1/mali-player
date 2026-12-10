@@ -21,6 +21,10 @@ import com.alpha.player.diag.Diagnosis
 import com.alpha.player.diag.ProbeResult
 import com.alpha.player.diag.Severity
 import com.alpha.player.diag.SmartDoctor
+import com.alpha.player.diag.SpeedResult
+import com.alpha.player.diag.SpeedTest
+import com.alpha.player.diag.SpeedTier
+import com.alpha.player.diag.SpeedVerdict
 import com.alpha.player.diag.toInputs
 import com.alpha.player.player.Intervention
 import com.alpha.player.player.InterventionType
@@ -41,6 +45,8 @@ object PilotText {
         InterventionType.BUFFER_LOWERED -> ctx.getString(R.string.iv_buffer_lowered, i.arg1)
         InterventionType.RECONNECT -> ctx.getString(R.string.iv_reconnect, reason(ctx, i.arg1), i.arg2)
         InterventionType.STALL_RESTART -> ctx.getString(R.string.iv_stall, i.arg1)
+        InterventionType.SLOW_STREAM -> ctx.getString(R.string.iv_slow, i.arg1)
+        InterventionType.STUCK_RESTART -> ctx.getString(R.string.iv_stuck, i.arg1)
         InterventionType.WAIT_NETWORK -> ctx.getString(R.string.iv_wait_network)
         InterventionType.NETWORK_BACK -> ctx.getString(R.string.iv_network_back)
         InterventionType.SWITCH_SOURCE -> ctx.getString(R.string.iv_switch_source)
@@ -59,6 +65,7 @@ object PilotText {
             "SOURCE" -> R.string.reason_source
             "DECODER" -> R.string.reason_decoder
             "STALL" -> R.string.reason_stall
+            "STUCK" -> R.string.reason_stuck
             "END" -> R.string.reason_end
             "MANUAL" -> R.string.reason_manual
             else -> R.string.reason_other
@@ -111,6 +118,8 @@ data class PilotUi(
     val diagnoses: List<Diagnosis> = emptyList(),
     val interventions: List<Intervention> = emptyList(),
     val boost: Int = 0,
+    val speed: SpeedResult? = null,
+    val speedFailed: Boolean = false,
 )
 
 class AutoPilotViewModel(app: Application) : AndroidViewModel(app) {
@@ -120,7 +129,9 @@ class AutoPilotViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refresh() {
         val session = graph.stats.session.value
-        val probe = graph.lastProbe
+        val speed = graph.settings.lastSpeed
+        // Le débit du dernier test de débit sert de référence au diagnostic.
+        val probe = graph.lastProbe?.let { p -> if (speed?.downMbps != null) p.copy(referenceMbps = speed.downMbps) else p }
         val inputs = probe?.toInputs(session)
         ui.value = PilotUi(
             enabled = graph.settings.autoPilot,
@@ -132,6 +143,8 @@ class AutoPilotViewModel(app: Application) : AndroidViewModel(app) {
             diagnoses = SmartDoctor.diagnose(inputs, session),
             interventions = graph.stats.interventions.value,
             boost = graph.stats.tuner.boost,
+            speed = speed,
+            speedFailed = speedFailed,
         )
     }
 
@@ -140,18 +153,37 @@ class AutoPilotViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
-    /** SMART DOCTOR : un test réseau à la demande, puis croisement avec la dernière session de lecture. */
-    fun runDoctor(deep: Boolean) {
+    private var speedFailed = false
+
+    /**
+     * Test complet de la connexion : Wi-Fi et chemin jusqu'au serveur IPTV (quelques paquets), puis
+     * débit Internet vers un point de mesure neutre. Le résultat est croisé avec la dernière lecture.
+     */
+    fun runDoctor() {
         if (busy.value != null) return
+        val app = getApplication<Application>()
         viewModelScope.launch {
-            busy.value = "…"
+            busy.value = app.getString(R.string.speed_phase_net)
             val url = when (val a = graph.repo.account()) {
                 is Account.Xtream -> a.account.baseUrl
                 is Account.M3u -> a.url.takeIf { it.startsWith("http", true) }
                 null -> null
             }
-            graph.lastProbe = graph.probe.run(url, deep) { step -> busy.value = step }
+            graph.lastProbe = graph.probe.run(url, false) { busy.value = app.getString(R.string.speed_phase_net) }
             graph.lastProbeAt = System.currentTimeMillis()
+            refresh()
+            val result = graph.speedTest.run { phase, rate ->
+                busy.value = when (phase) {
+                    SpeedTest.Phase.PING -> app.getString(R.string.speed_phase_ping)
+                    SpeedTest.Phase.UPLOAD -> app.getString(R.string.speed_phase_up)
+                    SpeedTest.Phase.DOWNLOAD ->
+                        if (rate == null) app.getString(R.string.speed_phase_down)
+                        else app.getString(R.string.speed_phase_down_rate, "%.1f".format(rate))
+                }
+            }
+            // Un test raté n'efface pas la dernière mesure réussie : il est seulement signalé.
+            speedFailed = result.downMbps == null
+            if (!speedFailed) graph.settings.lastSpeed = result
             busy.value = null
             refresh()
         }
@@ -169,16 +201,14 @@ class AutoPilotFragment : Fragment(R.layout.fragment_autopilot) {
         val none = getString(R.string.not_measured)
 
         b.toggle.setOnClickListener { vm.toggle() }
-        b.doctor.setOnClickListener { vm.runDoctor(false) }
-        b.doctorDeep.setOnClickListener { vm.runDoctor(true) }
+        b.doctor.setOnClickListener { vm.runDoctor() }
 
         viewLifecycleOwner.lifecycleScope.launch {
             vm.busy.collect { step ->
                 val running = step != null
                 b.doctor.isEnabled = !running
-                b.doctorDeep.isEnabled = !running
                 b.progress.visibility = if (running) View.VISIBLE else View.GONE
-                b.status.text = if (running) getString(R.string.diag_running, step) else ""
+                b.status.text = if (running) getString(R.string.diag_running, step) else getString(R.string.speed_run_hint)
             }
         }
 
@@ -189,6 +219,61 @@ class AutoPilotFragment : Fragment(R.layout.fragment_autopilot) {
                 b.toggle.isSelected = ui.enabled
 
                 val m = ui.session
+
+                // Débit : uniquement des valeurs mesurées par le dernier test.
+                val sp = ui.speed
+                fun tierText(mbps: Float) = getString(
+                    when (SpeedVerdict.tier(mbps)) {
+                        SpeedTier.INSUFFICIENT -> R.string.speed_tier_insufficient
+                        SpeedTier.SD -> R.string.speed_tier_sd
+                        SpeedTier.HD -> R.string.speed_tier_hd
+                        SpeedTier.FULL_HD -> R.string.speed_tier_fullhd
+                        SpeedTier.UHD -> R.string.speed_tier_uhd
+                    },
+                )
+                val down = sp?.downMbps
+                b.downValue.text = down?.let { getString(R.string.speed_mbps, "%.1f".format(it)) } ?: none
+                b.downValue.setTextColor(
+                    PilotText.severityColor(
+                        ctx,
+                        down?.let {
+                            when (SpeedVerdict.tier(it)) {
+                                SpeedTier.INSUFFICIENT -> Severity.CRITICAL
+                                SpeedTier.SD -> Severity.WARNING
+                                else -> Severity.OK
+                            }
+                        },
+                    ),
+                )
+                b.downDetail.text = down?.let { tierText(it) }.orEmpty()
+                b.upValue.text = sp?.upMbps?.let { getString(R.string.speed_mbps, "%.1f".format(it)) } ?: none
+                b.upDetail.text = sp?.let { getString(R.string.speed_tested_at, time.format(Date(it.atMs))) }.orEmpty()
+                b.pingValue.text = sp?.pingMs?.let { getString(R.string.speed_ms, it.toInt().toString()) } ?: none
+                b.pingDetail.text = sp?.jitterMs?.let { getString(R.string.speed_jitter, it.toInt().toString()) }.orEmpty()
+
+                // Conclusion en clair : ce que la connexion permet, puis le premier point à corriger.
+                val streamMbps = m?.videoBitrate?.takeIf { it > 0 }?.let { it / 1e6f }
+                b.conclusion.text = when {
+                    ui.speedFailed && sp == null -> getString(R.string.speed_failed)
+                    sp == null && ui.probe == null -> getString(R.string.concl_none)
+                    else -> buildList {
+                        if (ui.speedFailed) add(getString(R.string.speed_failed))
+                        if (down != null) add(getString(R.string.concl_speed, "%.1f".format(down), tierText(down)))
+                        SpeedVerdict.enoughFor(down, streamMbps)?.let { ok ->
+                            add(getString(if (ok) R.string.concl_stream_ok else R.string.concl_stream_tight, "%.1f".format(streamMbps)))
+                        }
+                        val issue = ui.diagnoses.firstOrNull { it.severity >= Severity.WARNING }
+                        // « Aucun problème » n'est affirmé que si le réseau a réellement été testé dans cette session.
+                        if (issue != null || ui.probe != null) add(
+                            if (issue != null) {
+                                val proof = issue.evidence.joinToString(", ").let { if (it.isEmpty()) "" else " ($it)" }
+                                getString(R.string.concl_issue, PilotText.diagnosis(ctx, issue.code).first + proof)
+                            }
+                            else getString(R.string.concl_no_issue),
+                        )
+                    }.joinToString("\n")
+                }
+
                 b.playbackValue.text = when {
                     m == null -> getString(R.string.pilot_no_session)
                     m.active -> getString(R.string.pilot_playing, m.title)

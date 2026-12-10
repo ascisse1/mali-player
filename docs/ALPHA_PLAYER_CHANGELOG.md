@@ -1,5 +1,13 @@
 # Alpha Player — journal des versions
 
+## 1.2.0 (2026-12-10) — stabilité et test de débit
+
+- **Blocages** : un flux n'est plus relancé tant que des données arrivent. Auparavant, toute attente de 15 à 20 s provoquait une nouvelle connexion (« Flux figé… relance »), même sur une connexion simplement lente : la relance jetait ce qui était déjà reçu et empêchait la lecture de repartir. Désormais la relance n'a lieu que si le serveur n'envoie plus rien pendant 20 s, ou si l'image reste bloquée 80 s malgré des données reçues.
+- **Messages du lecteur** réécrits : pendant une attente, l'écran indique le débit réellement reçu et, quand il est connu, celui que la chaîne demande (« Connexion trop lente pour cette chaîne : 1,2 Mb/s reçus, il en faut environ 4,0 »). Les interventions de l'Auto Pilot disent ce qui se passe et ce que l'application fait.
+- **Mode AUTO : stabilité en priorité.** Grande réserve de vidéo dès le départ (relevée encore après des coupures), délais réseau tolérants, choix de qualité prudent sur les flux multi-qualités. Contrepartie : le changement de chaîne demande environ une seconde de plus.
+- **Test de débit** (onglet Auto Pilot, bouton « Tester ma connexion ») : réception, envoi, temps de réponse et variation, mesurés vers un point neutre (Cloudflare), jamais vers le fournisseur IPTV. Environ 20 s, 32 Mo de données au plus. Le résultat dit ce que la connexion permet (SD, HD, Full HD, 4K) et le compare au débit de la dernière chaîne regardée.
+- **Auto Pilot** : un seul bouton lance le test complet (Wi-Fi, serveur IPTV, débit) et une conclusion en clair apparaît en haut de l'écran, avec le premier point à corriger.
+
 ## 1.1.0 (2026-12-05) — essais sur émulateur ; essai sur la box à faire
 
 - Films et Séries : vitrine avec le titre ciblé mis en avant en haut, puis des rangées horizontales d'affiches (Reprendre, Ma liste, Ajouts récents, une rangée par catégorie) ; boutons Recherche et Catégories.

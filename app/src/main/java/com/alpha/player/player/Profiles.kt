@@ -28,8 +28,9 @@ data class NetTimeouts(val connectMs: Int, val readMs: Int, val stallMs: Long)
 /**
  * Politique de buffering. Fonctions pures : testées unitairement, sans dépendance Android.
  *
- * - AUTO : niveau NORMAL, relevé automatiquement par [AutoTuner] si des coupures sont mesurées.
- * - STABILITÉ : niveau LARGE d'emblée, délais réseau plus tolérants.
+ * - AUTO : la stabilité d'abord. Niveau LARGE d'emblée, relevé à XLARGE par [AutoTuner] si des
+ *   coupures sont mesurées ; délais réseau tolérants.
+ * - STABILITÉ : niveau LARGE fixe, qualité choisie plus prudemment encore.
  * - QUALITÉ : niveau NORMAL, la différence se joue sur la sélection de piste.
  * - Un niveau choisi par l'utilisateur prend toujours le dessus.
  */
@@ -40,7 +41,7 @@ object BufferPolicy {
         return when (profile) {
             PlaybackProfile.STABILITY -> BufferLevel.LARGE
             PlaybackProfile.QUALITY -> BufferLevel.NORMAL
-            PlaybackProfile.AUTO -> BufferLevel.NORMAL.plus(autoBoost)
+            PlaybackProfile.AUTO -> BufferLevel.LARGE.plus(autoBoost)
         }
     }
 
@@ -60,8 +61,8 @@ object BufferPolicy {
     }
 
     fun timeouts(profile: PlaybackProfile): NetTimeouts = when (profile) {
-        PlaybackProfile.STABILITY -> NetTimeouts(connectMs = 12_000, readMs = 15_000, stallMs = 20_000)
-        else -> NetTimeouts(connectMs = 8_000, readMs = 10_000, stallMs = 15_000)
+        PlaybackProfile.QUALITY -> NetTimeouts(connectMs = 8_000, readMs = 10_000, stallMs = 15_000)
+        else -> NetTimeouts(connectMs = 12_000, readMs = 15_000, stallMs = 20_000)
     }
 
     /** Estimation de débit initiale (bits/s) avant toute mesure réelle. */
@@ -69,7 +70,7 @@ object BufferPolicy {
         if (lastMeasured != null && lastMeasured > 0) return lastMeasured
         return when (profile) {
             PlaybackProfile.STABILITY -> 2_000_000L
-            PlaybackProfile.AUTO -> 5_000_000L
+            PlaybackProfile.AUTO -> 3_000_000L
             PlaybackProfile.QUALITY -> 15_000_000L
         }
     }

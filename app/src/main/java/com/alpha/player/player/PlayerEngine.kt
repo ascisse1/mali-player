@@ -50,7 +50,12 @@ sealed class EngineState {
     data object Loading : EngineState()
     data object Playing : EngineState()
     data object Paused : EngineState()
-    data object Buffering : EngineState()
+    /**
+     * Lecture interrompue, en attente de données.
+     * @param receivedKbps débit réellement reçu pendant l'attente (-1 = pas encore mesuré).
+     * @param neededKbps débit du flux, quand il est connu (0 sinon).
+     */
+    data class Buffering(val receivedKbps: Int = -1, val neededKbps: Int = 0) : EngineState()
     data class Reconnecting(val attempt: Int, val delayMs: Long) : EngineState()
     data object WaitingNetwork : EngineState()
     data object Ended : EngineState()
@@ -128,6 +133,37 @@ class PlayerEngine(
     private var ticking = false
     private var weakWifiPrecaution = false
     private var lastVideoHeight = 0
+
+    /** Octets reçus du réseau (toutes connexions du lecteur) et instant du dernier octet. */
+    private val netBytes = java.util.concurrent.atomic.AtomicLong()
+
+    @Volatile
+    private var lastByteAt = 0L
+    private var slowReported = false
+
+    /** (instant, octets reçus) des dernières secondes : débit réellement reçu en ce moment. */
+    private val rateSamples = ArrayDeque<Pair<Long, Long>>()
+
+    /** Débit reçu sur les [RATE_WINDOW_MS] dernières millisecondes, en kb/s ; -1 tant que la fenêtre est trop courte. */
+    private fun recentKbps(t: Long): Int {
+        rateSamples.addLast(t to netBytes.get())
+        while (rateSamples.size > 2 && t - rateSamples.first().first > RATE_WINDOW_MS) rateSamples.removeFirst()
+        val first = rateSamples.first()
+        val span = t - first.first
+        return if (span < 3_000) -1 else ((netBytes.get() - first.second) * 8 / span).toInt()
+    }
+
+    private val byteCounter = object : TransferListener {
+        override fun onTransferInitializing(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+        override fun onTransferStart(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+        override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+        override fun onBytesTransferred(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean, bytesTransferred: Int) {
+            if (isNetwork && bytesTransferred > 0) {
+                netBytes.addAndGet(bytesTransferred.toLong())
+                lastByteAt = SystemClock.elapsedRealtime()
+            }
+        }
+    }
 
     /** Vrai quand l'adresse en cours de lecture est en HTTPS (lu par les sources de données). */
     @Volatile
@@ -302,7 +338,7 @@ class PlayerEngine(
 
     private fun currentLevel(profile: PlaybackProfile): BufferLevel {
         var level = BufferPolicy.effectiveLevel(profile, settings.bufferLevel, if (pilot) hub.tuner.boost else 0)
-        if (weakWifiPrecaution && pilot && level.ordinal < BufferLevel.LARGE.ordinal) level = BufferLevel.LARGE
+        if (weakWifiPrecaution && pilot && level.ordinal < BufferLevel.XLARGE.ordinal) level = BufferLevel.XLARGE
         return if (memoryPressure && level.ordinal > BufferLevel.NORMAL.ordinal) BufferLevel.NORMAL else level
     }
 
@@ -323,11 +359,12 @@ class PlayerEngine(
             .setBackBuffer(0, false)
             .build()
 
-        // STABILITÉ : n'utilise que 55 % du débit mesuré et monte en qualité plus prudemment.
-        val adaptive = if (profile == PlaybackProfile.STABILITY) {
-            AdaptiveTrackSelection.Factory(15_000, 20_000, 25_000, 0.55f)
-        } else {
-            AdaptiveTrackSelection.Factory()
+        // Flux multi-qualités : STABILITÉ n'utilise que 55 % du débit mesuré, AUTO 65 % ; les deux
+        // montent en qualité prudemment. QUALITÉ garde le réglage standard de Media3.
+        val adaptive = when (profile) {
+            PlaybackProfile.STABILITY -> AdaptiveTrackSelection.Factory(15_000, 20_000, 25_000, 0.55f)
+            PlaybackProfile.AUTO -> AdaptiveTrackSelection.Factory(12_000, 20_000, 25_000, 0.65f)
+            PlaybackProfile.QUALITY -> AdaptiveTrackSelection.Factory()
         }
         val trackSelector = DefaultTrackSelector(ctx, adaptive)
         selector = trackSelector
@@ -366,6 +403,7 @@ class PlayerEngine(
             DefaultHttpDataSource.Factory()
                 .setUserAgent(USER_AGENT)
                 .setAllowCrossProtocolRedirects(crossProtocol)
+                .setTransferListener(byteCounter)
                 .setConnectTimeoutMs(timeouts.connectMs)
                 .setReadTimeoutMs(timeouts.readMs),
         )
@@ -437,7 +475,7 @@ class PlayerEngine(
         secureSource = c.url.startsWith("https://", ignoreCase = true)
         val item = MediaItem.Builder().setUri(c.url).apply { if (c.mime != null) setMimeType(c.mime) }.build()
         if (c.mime == SOURCE_HLS || c.url.substringBefore('?').endsWith(".m3u8", true)) metrics?.streamType = "HLS"
-        bufferingSince = now()
+        markBufferingStart(now())
         if (!r.isLive && positionMs > 0) p.setMediaItem(item, positionMs) else p.setMediaItem(item)
         p.prepare()
         p.playWhenReady = true
@@ -452,10 +490,10 @@ class PlayerEngine(
             val t = now()
             when (playbackState) {
                 Player.STATE_BUFFERING -> {
-                    if (bufferingSince == null) bufferingSince = t
+                    if (bufferingSince == null) markBufferingStart(t)
                     healthySince = null
                     noteInterruption(t, player?.totalBufferedDuration ?: 0L)
-                    _state.value = if (m.hasFirstFrame) EngineState.Buffering else EngineState.Loading
+                    _state.value = if (m.hasFirstFrame) EngineState.Buffering() else EngineState.Loading
                 }
                 Player.STATE_READY -> {
                     bufferingSince = null
@@ -552,7 +590,9 @@ class PlayerEngine(
     private fun noteInterruption(t: Long, bufferedAheadMs: Long = 0L) {
         val m = metrics ?: return
         if (m.onBufferingStart(t, bufferedAheadMs) && pilot && settings.profile == PlaybackProfile.AUTO && settings.bufferLevel == null) {
-            if (hub.tuner.onRebuffer(t)) {
+            val before = currentLevel(PlaybackProfile.AUTO)
+            // Signalé seulement si le niveau change réellement (il est plafonné).
+            if (hub.tuner.onRebuffer(t) && currentLevel(PlaybackProfile.AUTO) != before) {
                 log(InterventionType.BUFFER_RAISED, currentLevel(PlaybackProfile.AUTO).name)
                 // Le tampon AUTO vient d'être relevé : puisque la lecture est déjà interrompue,
                 // on applique le nouveau niveau tout de suite (direct uniquement).
@@ -719,22 +759,52 @@ class PlayerEngine(
             consecutiveKind = null
         }
 
-        // Watchdog : tampon vide trop longtemps sans erreur remontée => flux figé côté serveur.
+        // Surveillance d'un blocage sans erreur remontée. On ne relance que si plus rien n'arrive
+        // du serveur ; tant que des données arrivent (connexion lente), on laisse le tampon se remplir.
         val since = bufferingSince
+        val recent = recentKbps(t)
         val stallMs = BufferPolicy.timeouts(settings.profile).stallMs
-        if (pilot && settings.autoReconnect && since != null && p.playbackState == Player.STATE_BUFFERING &&
-            p.playWhenReady && t - since > stallMs
+        if (since != null && p.playbackState == Player.STATE_BUFFERING && p.playWhenReady &&
+            reconnect.state == ReconnectController.State.IDLE
         ) {
-            bufferingSince = t
-            m.recordError(ErrorRecord(System.currentTimeMillis(), ErrorKind.NETWORK, "STALL_WATCHDOG", "${stallMs / 1000}s"))
-            log(InterventionType.STALL_RESTART, (stallMs / 1000).toString())
-            scheduleReconnect("STALL")
+            val waited = t - since
+            val kbps = if (waited >= 3_000) recent else -1
+            if (m.hasFirstFrame && _state.value is EngineState.Buffering) {
+                _state.value = EngineState.Buffering(kbps, m.videoBitrate / 1000)
+            }
+            if (pilot && settings.autoReconnect) {
+                when (StallPolicy.judge(waited, t - maxOf(lastByteAt, since), stallMs)) {
+                    StallVerdict.FROZEN -> {
+                        markBufferingStart(t)
+                        m.recordError(ErrorRecord(System.currentTimeMillis(), ErrorKind.NETWORK, "STALL_WATCHDOG", "${stallMs / 1000}s"))
+                        log(InterventionType.STALL_RESTART, (stallMs / 1000).toString())
+                        scheduleReconnect("STALL")
+                    }
+                    StallVerdict.STUCK -> {
+                        markBufferingStart(t)
+                        m.recordError(ErrorRecord(System.currentTimeMillis(), ErrorKind.OTHER, "STUCK_WATCHDOG", "${waited / 1000}s"))
+                        log(InterventionType.STUCK_RESTART, (waited / 1000).toString())
+                        scheduleReconnect("STUCK")
+                    }
+                    // Signalé une fois par attente, et seulement si des données arrivent vraiment en ce moment.
+                    StallVerdict.SLOW -> if (!slowReported && kbps >= NO_DATA_KBPS) {
+                        slowReported = true
+                        log(InterventionType.SLOW_STREAM, "%.1f".format(java.util.Locale.US, kbps / 1000f))
+                    }
+                    StallVerdict.WAIT -> Unit
+                }
+            }
         }
 
         if (pilot && settings.profile == PlaybackProfile.AUTO && hub.tuner.onTick(t)) {
             log(InterventionType.BUFFER_LOWERED, BufferPolicy.effectiveLevel(PlaybackProfile.AUTO, null, hub.tuner.boost).name)
         }
         publish(true)
+    }
+
+    private fun markBufferingStart(t: Long) {
+        bufferingSince = t
+        slowReported = false
     }
 
     private fun publish(active: Boolean) {
@@ -752,6 +822,10 @@ class PlayerEngine(
         const val USER_AGENT = "AlphaPlayer/1.0 (Android; Media3)"
         const val SOURCE_HLS = "application/x-mpegURL"
         const val WEAK_RSSI_DBM = -72
+        const val RATE_WINDOW_MS = 6_000L
+
+        /** En dessous, on considère que rien n'arrive (quelques octets de maintien de connexion). */
+        const val NO_DATA_KBPS = 50
     }
 }
 

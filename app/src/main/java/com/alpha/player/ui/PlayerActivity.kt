@@ -560,10 +560,22 @@ class PlayerActivity : AppCompatActivity() {
 
     // --- Rendu de l'état -------------------------------------------------------------------
 
+    /** Pendant une attente : dit ce qui est réellement mesuré (débit reçu, débit nécessaire). */
+    private fun bufferingText(state: EngineState.Buffering): String {
+        fun mbps(kbps: Int) = "%.1f".format(kbps / 1000f)
+        return when {
+            state.receivedKbps < 0 -> getString(R.string.state_buffering)
+            state.receivedKbps < 50 -> getString(R.string.state_no_data)
+            state.neededKbps > 0 && state.receivedKbps < state.neededKbps ->
+                getString(R.string.state_slow, mbps(state.receivedKbps), mbps(state.neededKbps))
+            else -> getString(R.string.state_buffering_rate, mbps(state.receivedKbps))
+        }
+    }
+
     private fun renderState(state: EngineState) {
         val (text, spinner) = when (state) {
             is EngineState.Loading -> getString(R.string.state_loading) to true
-            is EngineState.Buffering -> getString(R.string.state_buffering) to true
+            is EngineState.Buffering -> bufferingText(state) to true
             is EngineState.Reconnecting ->
                 if (state.delayMs >= 1000) {
                     getString(R.string.state_reconnecting_in, state.attempt, (state.delayMs / 1000).toInt()) to true

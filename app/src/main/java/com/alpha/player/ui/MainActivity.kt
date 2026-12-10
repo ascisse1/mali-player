@@ -102,10 +102,11 @@ class MainActivity : AppCompatActivity() {
         b.netTitle.setTextColor(tint)
         androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(b.netTitle, android.content.res.ColorStateList.valueOf(tint))
         val rate = graph.stats.lastBitrateEstimate
-        b.netDetail.text = signal + if (rate != null && rate > 0) {
-            getString(R.string.net_rate, "%.1f".format(rate / 1e6))
-        } else {
-            getString(R.string.net_rate_none)
+        val tested = graph.settings.lastSpeed?.downMbps
+        b.netDetail.text = signal + when {
+            rate != null && rate > 0 -> getString(R.string.net_rate, "%.1f".format(rate / 1e6))
+            tested != null -> getString(R.string.net_speed, "%.1f".format(tested))
+            else -> getString(R.string.net_rate_none)
         }
     }
 

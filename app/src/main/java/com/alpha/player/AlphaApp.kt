@@ -43,6 +43,7 @@ class AppGraph(app: Application) {
     val stats = PlaybackStatsHub()
     val simulation = NetworkSimulation()
     val probe = NetworkProbe(app, http)
+    val speedTest = com.alpha.player.diag.SpeedTest(http)
     val updater = com.alpha.player.core.Updater(app, http)
 
     /** Dernier test réseau, partagé entre Diagnostic et le tableau de bord AUTO PILOT. */

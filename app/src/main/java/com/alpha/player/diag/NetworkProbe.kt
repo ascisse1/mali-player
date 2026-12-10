@@ -44,7 +44,8 @@ fun ProbeResult.toInputs(m: com.alpha.player.player.MetricsSnapshot?): NetInputs
         isWifi = transport == "Wi-Fi",
         rssiDbm = rssiDbm,
         linkSpeedMbps = linkSpeedMbps,
-        gatewayLossPct = gatewayPing?.lossPct,
+        // Une box qui ne répond à aucun ping filtre l'ICMP : ce n'est pas une mesure de pertes.
+        gatewayLossPct = gatewayPing?.takeIf { it.received > 0 }?.lossPct,
         gatewayRttMs = gatewayPing?.avgMs,
         serverReachable = serverTcp?.let { it.received > 0 },
         serverRttMs = serverTcp?.avgMs ?: serverPing?.avgMs,

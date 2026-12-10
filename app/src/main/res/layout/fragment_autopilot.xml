@@ -38,13 +38,6 @@
                 android:layout_height="wrap_content"
                 android:text="@string/doctor_run" />
 
-            <Button
-                android:id="@+id/doctorDeep"
-                style="@style/AlphaButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/doctor_run_deep" />
-
             <ProgressBar
                 android:id="@+id/progress"
                 android:layout_width="24dp"
@@ -58,6 +51,48 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:paddingTop="2dp" />
+
+        <TextView
+            android:id="@+id/conclusion"
+            style="@style/Body"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_item"
+            android:lineSpacingExtra="4dp"
+            android:padding="14dp"
+            android:textSize="15sp" />
+
+        <TextView
+            style="@style/Section"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/speed_title" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
+
+            <LinearLayout style="@style/Card">
+                <TextView style="@style/CardLabel" android:text="@string/speed_down" />
+                <TextView android:id="@+id/downValue" style="@style/CardValue" />
+                <TextView android:id="@+id/downDetail" style="@style/CardDetail" />
+            </LinearLayout>
+
+            <LinearLayout style="@style/Card">
+                <TextView style="@style/CardLabel" android:text="@string/speed_up" />
+                <TextView android:id="@+id/upValue" style="@style/CardValue" />
+                <TextView android:id="@+id/upDetail" style="@style/CardDetail" />
+            </LinearLayout>
+
+            <LinearLayout style="@style/Card" android:layout_marginEnd="0dp">
+                <TextView style="@style/CardLabel" android:text="@string/speed_ping" />
+                <TextView android:id="@+id/pingValue" style="@style/CardValue" />
+                <TextView android:id="@+id/pingDetail" style="@style/CardDetail" />
+            </LinearLayout>
+        </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"

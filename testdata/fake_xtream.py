@@ -109,10 +109,12 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.send_error(404)
                 self.path = f"/audio/{LIVE[idx][0]}.ts"
             else:
-                return self.send_file_range(os.path.join(os.path.dirname(os.path.abspath(__file__)), "audio", "film.mp4"))
+                # Films d'essai de la stabilité : 1071 devient très lent après 3 Mo, 1072 se fige après 3 Mo.
+                mode = {"1071": "slow", "1072": "frozen"}.get(name)
+                return self.send_file_range(os.path.join(os.path.dirname(os.path.abspath(__file__)), "audio", "film.mp4"), mode)
         return super().do_GET()
 
-    def send_file_range(self, path):
+    def send_file_range(self, path, mode=None):
         """Fichier vidéo avec prise en charge de l'en-tête Range (avance et retour rapides)."""
         size = os.path.getsize(path)
         start, end = 0, size - 1
@@ -139,10 +141,18 @@ class Handler(SimpleHTTPRequestHandler):
                 f.seek(start)
                 left = end - start + 1
                 while left > 0:
-                    chunk = f.read(min(65536, left))
+                    limited = mode is not None and f.tell() >= 3_000_000
+                    if limited and mode == "frozen":
+                        time.sleep(600)
+                        break
+                    # « slow » : 8 ko/s, bien en dessous du débit du film (environ 54 ko/s).
+                    chunk = f.read(min(2048 if limited else 65536, left))
                     if not chunk:
                         break
+                    if limited:
+                        time.sleep(0.25)
                     self.wfile.write(chunk)
+                    self.wfile.flush()
                     left -= len(chunk)
         except (ConnectionError, OSError):
             pass

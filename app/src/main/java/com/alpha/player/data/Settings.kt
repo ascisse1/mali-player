@@ -98,6 +98,11 @@ class Settings(ctx: Context) {
         set(v) = p.edit().putBoolean("auto_next", v).apply()
 
     /** Dernière vérification de mise à jour (ms) et version trouvée. */
+    /** Dernier test de débit (commun à tous les comptes : il mesure la connexion du boîtier). */
+    var lastSpeed: com.alpha.player.diag.SpeedResult?
+        get() = com.alpha.player.diag.SpeedResult.decode(p.getString("speed_test", null))
+        set(v) = p.edit().putString("speed_test", v?.encode()).apply()
+
     var lastUpdateCheck: Long
         get() = p.getLong("update_check", 0)
         set(v) = p.edit().putLong("update_check", v).apply()

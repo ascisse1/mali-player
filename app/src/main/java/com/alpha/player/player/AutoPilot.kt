@@ -13,6 +13,12 @@ enum class InterventionType {
     BUFFER_LOWERED,
     RECONNECT,
     STALL_RESTART,
+
+    /** Les données arrivent, mais moins vite que le flux n'en consomme : on attend, sans relancer. */
+    SLOW_STREAM,
+
+    /** Des données arrivent depuis longtemps sans que l'image reparte : le flux est redémarré. */
+    STUCK_RESTART,
     WAIT_NETWORK,
     NETWORK_BACK,
     SWITCH_SOURCE,
@@ -70,5 +76,44 @@ class LoopGuard(
 
     private fun trim(nowMs: Long) {
         while (attempts.isNotEmpty() && nowMs - attempts.first() > stormWindowMs) attempts.removeFirst()
+    }
+}
+
+enum class StallVerdict {
+    /** Rien à faire pour l'instant. */
+    WAIT,
+
+    /** Le serveur n'envoie plus rien : seule une nouvelle connexion peut relancer la lecture. */
+    FROZEN,
+
+    /** Des données arrivent encore, trop lentement : relancer ferait perdre ce qui est déjà reçu. */
+    SLOW,
+
+    /** Des données arrivent depuis très longtemps sans que la lecture reparte : flux à redémarrer. */
+    STUCK,
+}
+
+/**
+ * Surveillance d'une lecture bloquée en mise en mémoire. Fonction pure, testée unitairement.
+ *
+ * Un blocage n'est pas toujours un flux figé : sur une connexion lente, les données continuent
+ * d'arriver et la lecture repartira d'elle-même. La relancer coupe la connexion, jette ce qui est
+ * déjà téléchargé et, chez un fournisseur limité à une connexion, peut déclencher un refus.
+ * On ne relance donc que si plus rien n'arrive, ou si l'attente devient déraisonnable.
+ */
+object StallPolicy {
+    /** Au-delà de [STUCK_FACTOR] × le délai de blocage, on redémarre même si des données arrivent. */
+    const val STUCK_FACTOR = 4
+
+    /**
+     * @param bufferingMs durée du blocage en cours.
+     * @param silentMs temps écoulé depuis le dernier octet reçu du réseau.
+     * @param stallMs délai de blocage du profil.
+     */
+    fun judge(bufferingMs: Long, silentMs: Long, stallMs: Long): StallVerdict = when {
+        bufferingMs < stallMs -> StallVerdict.WAIT
+        silentMs >= stallMs -> StallVerdict.FROZEN
+        bufferingMs >= stallMs * STUCK_FACTOR -> StallVerdict.STUCK
+        else -> StallVerdict.SLOW
     }
 }

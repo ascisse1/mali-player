@@ -300,3 +300,25 @@ Défauts trouvés pendant ces essais et corrigés :
 - Direct : le marqueur d'échec n'apparaissait qu'au redémarrage ; il est relu au retour du lecteur (cette relecture immédiate n'a pas été observée en essai).
 
 Non vérifié : tout essai sur la box H96 MAX (performances, mémoire, fluidité de la vitrine avec un vrai catalogue de plusieurs dizaines de milliers de titres, recherche vocale) ; téléchargement et installation d'une mise à jour réelle (aucune version plus récente n'est publiée) ; arrêt effectif par la minuterie de veille. La version 1.1.0 ne peut pas être déclarée stable avant ces essais.
+
+## 18. Version 1.2.0 (10 décembre 2026) — stabilité et test de débit
+
+Retour de l'utilisateur après essai de la 1.1.0 sur la box : tests Auto Pilot peu concluants, impossible de mesurer le débit, message « Flux figé depuis 20 s : relance » incompréhensible.
+
+Cause trouvée dans le code : la surveillance des blocages relançait le flux après 15 à 20 s d'attente sans regarder si des données arrivaient encore. Sur une connexion lente (ou un serveur qui débite peu), chaque relance jetait ce qui était déjà reçu ; la lecture ne pouvait pas repartir, et chez un fournisseur limité à une connexion les relances répétées risquent un refus (HTTP 458). Ce lien avec le problème vu sur la box est une déduction : il n'a pas été observé sur la box.
+
+Corrections : voir `docs/ALPHA_PLAYER_CHANGELOG.md`, version 1.2.0 (règle `StallPolicy`, compteur d'octets reçus, mode AUTO orienté stabilité, test de débit `SpeedTest`, messages réécrits).
+
+Construction : 132 tests unitaires, 0 échec ; APK signé avec la clé de publication.
+
+Essais réellement effectués (émulateur Android 14, 1920×1080, touches directionnelles, faux serveur local) :
+
+| Essai | Résultat |
+| --- | --- |
+| Test de connexion (bouton unique) | 17,5 Mb/s en réception, 5,5 en envoi, 43 ms ; conclusion « suffisant pour la Full HD » ; résultat conservé après redémarrage |
+| Film servi à 8 ko/s après 3 Mo (flux lent) | aucune relance ; message « Connexion trop lente pour cette chaîne : 0,1 Mb/s reçus, il en faut environ 0,3 » ; la lecture reprend par à-coups dès qu'elle a de l'avance |
+| Film figé après 3 Mo (serveur muet) | « Le serveur n'envoie rien pour l'instant… », puis nouvelle connexion annoncée avec délais croissants (4, 8, 16, 30 s) |
+| Chaîne en direct normale, film normal | lecture sans message |
+| Mise à jour 1.1.0 → 1.2.0 par-dessus | installation acceptée, compte et catalogue conservés |
+
+Non vérifié : tout essai sur la box H96 MAX et sur le vrai fournisseur (c'est là que se jugera la stabilité) ; flux en direct lent ou figé (les essais lent/figé ont été faits sur des films) ; test de débit sur la connexion de l'utilisateur ; effet réel du mode AUTO « stabilité d'abord » sur le temps de changement de chaîne. La 1.2.0 ne peut pas être déclarée stable avant ces essais.

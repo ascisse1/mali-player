@@ -47,14 +47,15 @@ private class FakeScheduler : Scheduler {
 class BufferPolicyTest {
     @Test
     fun profiles_map_to_expected_levels() {
-        assertEquals(BufferLevel.NORMAL, BufferPolicy.effectiveLevel(PlaybackProfile.AUTO, null, 0))
+        // AUTO donne la priorité à la stabilité : grand tampon d'emblée.
+        assertEquals(BufferLevel.LARGE, BufferPolicy.effectiveLevel(PlaybackProfile.AUTO, null, 0))
         assertEquals(BufferLevel.LARGE, BufferPolicy.effectiveLevel(PlaybackProfile.STABILITY, null, 0))
         assertEquals(BufferLevel.NORMAL, BufferPolicy.effectiveLevel(PlaybackProfile.QUALITY, null, 0))
     }
 
     @Test
     fun auto_boost_raises_level_but_never_past_xlarge() {
-        assertEquals(BufferLevel.LARGE, BufferPolicy.effectiveLevel(PlaybackProfile.AUTO, null, 1))
+        assertEquals(BufferLevel.XLARGE, BufferPolicy.effectiveLevel(PlaybackProfile.AUTO, null, 1))
         assertEquals(BufferLevel.XLARGE, BufferPolicy.effectiveLevel(PlaybackProfile.AUTO, null, 2))
         assertEquals(BufferLevel.XLARGE, BufferPolicy.effectiveLevel(PlaybackProfile.AUTO, null, 9))
     }
@@ -96,11 +97,13 @@ class BufferPolicyTest {
 
     @Test
     fun stability_profile_tolerates_slower_networks() {
-        val auto = BufferPolicy.timeouts(PlaybackProfile.AUTO)
+        val quality = BufferPolicy.timeouts(PlaybackProfile.QUALITY)
         val stable = BufferPolicy.timeouts(PlaybackProfile.STABILITY)
-        assertTrue(stable.connectMs > auto.connectMs)
-        assertTrue(stable.readMs > auto.readMs)
-        assertTrue(stable.stallMs > auto.stallMs)
+        assertTrue(stable.connectMs > quality.connectMs)
+        assertTrue(stable.readMs > quality.readMs)
+        assertTrue(stable.stallMs > quality.stallMs)
+        // AUTO est aussi tolérant que STABILITÉ.
+        assertEquals(stable, BufferPolicy.timeouts(PlaybackProfile.AUTO))
     }
 
     @Test
