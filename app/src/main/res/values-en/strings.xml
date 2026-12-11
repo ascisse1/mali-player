@@ -380,4 +380,20 @@
     <string name="concl_no_issue">No network problem detected.</string>
     <string name="net_speed">tested: %1$s Mb/s</string>
     <string name="opt_stats_hide">Hide statistics</string>
+    <string name="dash_live">LIVE TV</string>
+    <string name="dash_movies">MOVIES</string>
+    <string name="dash_series">SERIES</string>
+    <string name="dash_connection">Connection test</string>
+    <string name="dash_refresh">Refresh catalog</string>
+    <string name="dash_count_live">%1$d channels</string>
+    <string name="dash_count_movies">%1$d movies</string>
+    <string name="dash_count_series">%1$d series</string>
+    <string name="dash_expiry">Expiration: %1$s</string>
+    <string name="dash_expiry_none">Expiration: unlimited</string>
+    <string name="dash_expiry_m3u">Source: M3U playlist</string>
+    <string name="dash_account">Account: %1$s</string>
+    <string name="set_vod_layout">Movies and series layout</string>
+    <string name="vod_layout_grid">Categories and grid</string>
+    <string name="vod_layout_showcase">Showcase rows</string>
+    <string name="browse_hint_vod">OK: open details · long OK on a poster: My list · long OK on a category: lock or hide · Back: home</string>
 </resources>

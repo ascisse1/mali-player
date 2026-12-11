@@ -183,7 +183,7 @@ class BrowseFragment : Fragment(R.layout.fragment_browse) {
         val ctx = requireContext()
 
         val metrics = resources.displayMetrics
-        val contentDp = metrics.widthPixels / metrics.density - 440
+        val contentDp = metrics.widthPixels / metrics.density - 250
         val layoutId: Int
         val span: Int
         if (type == StreamType.LIVE) {
@@ -217,6 +217,8 @@ class BrowseFragment : Fragment(R.layout.fragment_browse) {
         }
 
         var shownCategories: List<CategoryEntity>? = null
+        var entered = false
+        if (type != StreamType.LIVE) b.hint.setText(R.string.browse_hint_vod)
         var shownLocked: Set<String>? = null
         val categoriesAdapter = TextRowAdapter(
             R.layout.item_category,
@@ -283,8 +285,11 @@ class BrowseFragment : Fragment(R.layout.fragment_browse) {
         viewLifecycleOwner.lifecycleScope.launch {
             vm.pages.collect { (reset, page) ->
                 if (reset) {
+                    // La grille est remplacée : si le focus y était, il y revient (sinon il se perdrait).
+                    val hadFocus = b.items.hasFocus()
                     itemsAdapter.submit(page.map { it.asTile() })
                     b.items.scrollToPosition(0)
+                    if (hadFocus) b.items.post { (b.items.getChildAt(0) ?: b.categories).requestFocus() }
                 } else {
                     itemsAdapter.append(page.map { it.asTile() })
                 }
@@ -301,6 +306,17 @@ class BrowseFragment : Fragment(R.layout.fragment_browse) {
                     ui.categories.mapTo(rows) { TextRow(if (it.id in ui.locked) "🔒 ${it.name}" else it.name, id = it.id) }
                     categoriesAdapter.selectedId = ui.selected
                     categoriesAdapter.submit(rows)
+                    // À l'ouverture, le focus va sur les catégories et non sur le champ de recherche
+                    // (qui ouvrirait le clavier au premier appui sur OK).
+                    if (!entered && ui.categories.isNotEmpty()) {
+                        entered = true
+                        b.categories.post {
+                            if (!b.items.hasFocus() && b.categories.focusedChild == null && b.search.text.isNullOrEmpty()) {
+                                val index = rows.indexOfFirst { it.id == ui.selected }.coerceAtLeast(0)
+                                (b.categories.findViewHolderForAdapterPosition(index)?.itemView ?: b.categories).requestFocus()
+                            }
+                        }
+                    }
                 } else {
                     categoriesAdapter.select(ui.selected)
                 }

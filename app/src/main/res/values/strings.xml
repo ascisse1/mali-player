@@ -383,4 +383,20 @@
     <string name="concl_no_issue">Aucun problème détecté sur le réseau.</string>
     <string name="net_speed">testé : %1$s Mb/s</string>
     <string name="opt_stats_hide">Masquer les statistiques</string>
+    <string name="dash_live">TV EN DIRECT</string>
+    <string name="dash_movies">FILMS</string>
+    <string name="dash_series">SÉRIES</string>
+    <string name="dash_connection">Test de connexion</string>
+    <string name="dash_refresh">Actualiser le catalogue</string>
+    <string name="dash_count_live">%1$d chaînes</string>
+    <string name="dash_count_movies">%1$d films</string>
+    <string name="dash_count_series">%1$d séries</string>
+    <string name="dash_expiry">Expiration : %1$s</string>
+    <string name="dash_expiry_none">Expiration : sans limite</string>
+    <string name="dash_expiry_m3u">Source : liste M3U</string>
+    <string name="dash_account">Compte : %1$s</string>
+    <string name="set_vod_layout">Présentation des films et séries</string>
+    <string name="vod_layout_grid">Catégories et grille</string>
+    <string name="vod_layout_showcase">Vitrine en rangées</string>
+    <string name="browse_hint_vod">OK : ouvrir la fiche · OK long sur une affiche : Ma liste · OK long sur une catégorie : verrouiller ou masquer · Retour : accueil</string>
 </resources>

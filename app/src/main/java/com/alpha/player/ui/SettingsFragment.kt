@@ -79,6 +79,9 @@ class SettingsFragment : Fragment(R.layout.fragment_list) {
 
     private var hiddenCount = 0
 
+    private fun vodLayoutLabel(showcase: Boolean) =
+        getString(if (showcase) R.string.vod_layout_showcase else R.string.vod_layout_grid)
+
     private fun aspectLabel(mode: Int) = getString(
         when (mode) {
             3 -> R.string.aspect_fill
@@ -112,6 +115,7 @@ class SettingsFragment : Fragment(R.layout.fragment_list) {
             "language",
         )
         rows += TextRow(getString(R.string.set_auto_next), onOff(s.autoNextEpisode), "auto_next")
+        rows += TextRow(getString(R.string.set_vod_layout), vodLayoutLabel(s.showcaseLayout), "vod_layout")
         rows += TextRow(getString(R.string.set_aspect), aspectLabel(s.defaultResizeMode), "aspect")
         rows += TextRow(getString(R.string.set_parental), getString(if (s.hasPin) R.string.pin_set else R.string.pin_unset), "pin")
         rows += TextRow(getString(R.string.set_hide_adult), onOff(s.hideAdult), "adult")
@@ -168,6 +172,7 @@ class SettingsFragment : Fragment(R.layout.fragment_list) {
             "clear_fav" -> R.string.set_clear_fav
             "auto_next" -> R.string.set_auto_next
             "aspect" -> R.string.set_aspect
+            "vod_layout" -> R.string.set_vod_layout
             "hidden" -> R.string.set_hidden
             "accounts" -> R.string.set_accounts
             "update" -> R.string.set_update
@@ -231,19 +236,10 @@ class SettingsFragment : Fragment(R.layout.fragment_list) {
                 ctx.toast(getString(R.string.set_hidden_none))
             }
             "update" -> UpdateUi.run(requireActivity() as androidx.appcompat.app.AppCompatActivity)
-            "accounts" -> Dialogs.requirePin(requireActivity()) {
-                val accounts = graph.repo.savedAccounts()
-                val active = graph.repo.activeAccountId
-                val labels = accounts.map { it.label } + getString(R.string.accounts_add)
-                Dialogs.choose(ctx, getString(R.string.set_accounts), labels, accounts.indexOfFirst { it.id == active }) { which ->
-                    when {
-                        which >= accounts.size -> startActivity(Intent(ctx, LoginActivity::class.java).putExtra(LoginActivity.EXTRA_ADD, true))
-                        accounts[which].id != active -> Dialogs.confirm(ctx, getString(R.string.accounts_switch, accounts[which].label)) {
-                            graph.repo.switchAccount(accounts[which].id)
-                            (ctx.applicationContext as AlphaApp).restart()
-                        }
-                    }
-                }
+            "accounts" -> AccountsUi.show(requireActivity())
+            "vod_layout" -> {
+                s.showcaseLayout = !s.showcaseLayout
+                refresh(id)
             }
             "audio_passthrough" -> {
                 s.audioPassthrough = !s.audioPassthrough

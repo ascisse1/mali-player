@@ -1,5 +1,11 @@
 # Alpha Player — journal des versions
 
+## 1.3.0 (2026-12-11) — accueil en tuiles
+
+- **Accueil en tableau de bord** : une grande tuile TV EN DIRECT, deux tuiles FILMS et SÉRIES, puis une tuile par outil (Guide TV, Favoris, Recherche, Historique, Test de connexion, Actualiser le catalogue, Diagnostic, Paramètres). En haut : heure, date, bouton Comptes. En bas : date d'expiration de l'abonnement et compte utilisé. Le menu latéral disparaît ; la touche Retour ramène à l'accueil.
+- **Films et Séries** : catégories à gauche, grille d'affiches à droite, recherche dans la rubrique. L'ancienne vitrine en rangées reste disponible (Paramètres → Présentation des films et séries).
+- Chaque tuile ouvre une fonction réellement présente. Le rattrapage (« catch-up ») et le multi-écran n'existent pas dans Alpha Player et n'ont donc pas de tuile.
+
 ## 1.2.1 (2026-12-11)
 
 - Lecteur : le cadre de statistiques (profil, tampon, débit…) ne réapparaît plus tout seul à chaque lecture. Il reste disponible dans les options du lecteur (« Afficher les statistiques ») et se referme au même endroit ou en quittant la lecture.

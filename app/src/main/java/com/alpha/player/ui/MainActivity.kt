@@ -22,18 +22,27 @@ class MainActivity : AppCompatActivity() {
     private class Tab(val title: Int, val icon: Int, val create: () -> Fragment)
 
     private val tabs = listOf(
-        Tab(R.string.nav_home, R.drawable.ic_nav_home) { HomeFragment() },
+        Tab(R.string.nav_home, R.drawable.ic_nav_home) { DashboardFragment() },
         Tab(R.string.nav_search, R.drawable.ic_nav_search) { SearchFragment.create(searchQuery) },
         Tab(R.string.nav_live, R.drawable.ic_nav_live) { BrowseFragment.create(StreamType.LIVE, liveQuery, liveCategory) },
         Tab(R.string.nav_epg, R.drawable.ic_nav_guide) { EpgFragment() },
         Tab(R.string.nav_favorites, R.drawable.ic_nav_star) { ListFragment.create(ListFragment.FAVORITES) },
-        Tab(R.string.nav_movies, R.drawable.ic_nav_movie) { ShowcaseFragment.create(StreamType.VOD) },
-        Tab(R.string.nav_series, R.drawable.ic_nav_series) { ShowcaseFragment.create(StreamType.SERIES) },
+        Tab(R.string.nav_movies, R.drawable.ic_nav_movie) { vodScreen(StreamType.VOD) },
+        Tab(R.string.nav_series, R.drawable.ic_nav_series) { vodScreen(StreamType.SERIES) },
         Tab(R.string.nav_history, R.drawable.ic_nav_history) { ListFragment.create(ListFragment.HISTORY) },
         Tab(R.string.nav_pilot, R.drawable.ic_nav_pilot) { AutoPilotFragment() },
         Tab(R.string.nav_settings, R.drawable.ic_nav_settings) { SettingsFragment() },
         Tab(R.string.nav_diag, R.drawable.ic_nav_diag) { DiagnosticsFragment() },
     )
+
+    /** Films et séries : catégories et grille d'affiches, ou vitrine en rangées selon le réglage. */
+    private fun vodScreen(type: Int): Fragment =
+        if (graph.settings.showcaseLayout) ShowcaseFragment.create(type) else BrowseFragment.create(type)
+
+    /** Titre de la rubrique quittée en dernier : l'accueil y replace le focus. */
+    var lastSection = -1
+        private set
+    val lastSectionTitle: Int? get() = tabs.getOrNull(lastSection)?.title
 
     // Recherche ou catégorie demandée depuis l'accueil : consommée à l'ouverture de l'onglet Chaînes.
     private var liveQuery: String? = null
@@ -176,7 +185,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             show(0)
         }
-        navViews[current.coerceAtLeast(0)].requestFocus()
+        b.content.post { if (!b.content.hasFocus()) b.content.restoreDefaultFocus() }
 
         // Temps de lancement réel : du démarrage du processus à la première image de l'interface.
         b.root.post {
@@ -208,10 +217,13 @@ class MainActivity : AppCompatActivity() {
 
     fun show(index: Int) {
         if (index == current) return
+        lastSection = current
         current = index
         markSelected()
         supportFragmentManager.beginTransaction()
             .replace(R.id.content, tabs[index].create())
+            // Sans menu latéral, le focus doit entrer dans l'écran qui vient de s'ouvrir.
+            .runOnCommit { b.content.post { if (!b.content.hasFocus()) b.content.restoreDefaultFocus() } }
             .commitAllowingStateLoss()
     }
 
@@ -238,9 +250,9 @@ class MainActivity : AppCompatActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        val inNav = navViews.any { it.hasFocus() }
-        if (!inNav && current in navViews.indices) {
-            navViews[current].requestFocus()
+        // Retour depuis une rubrique : accueil. Retour depuis l'accueil : quitter.
+        if (current != 0) {
+            show(0)
         } else {
             @Suppress("DEPRECATION")
             super.onBackPressed()

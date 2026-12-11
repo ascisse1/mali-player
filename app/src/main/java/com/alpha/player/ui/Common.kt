@@ -315,6 +315,29 @@ object Dialogs {
     }
 }
 
+/** Comptes enregistrés : changer de compte ou en ajouter un (protégé par le code parental s'il existe). */
+object AccountsUi {
+    fun show(a: androidx.fragment.app.FragmentActivity) {
+        Dialogs.requirePin(a) {
+            val repo = a.graph.repo
+            val accounts = repo.savedAccounts()
+            val active = repo.activeAccountId
+            val labels = accounts.map { it.label } + a.getString(R.string.accounts_add)
+            Dialogs.choose(a, a.getString(R.string.set_accounts), labels, accounts.indexOfFirst { it.id == active }) { which ->
+                when {
+                    which >= accounts.size -> a.startActivity(
+                        android.content.Intent(a, LoginActivity::class.java).putExtra(LoginActivity.EXTRA_ADD, true),
+                    )
+                    accounts[which].id != active -> Dialogs.confirm(a, a.getString(R.string.accounts_switch, accounts[which].label)) {
+                        repo.switchAccount(accounts[which].id)
+                        (a.applicationContext as com.alpha.player.AlphaApp).restart()
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** Mise à jour de l'application : vérification, accord de l'utilisateur, téléchargement, installation. */
 object UpdateUi {
     fun run(a: androidx.appcompat.app.AppCompatActivity) {

@@ -93,6 +93,11 @@ class Settings(ctx: Context) {
         get() = p.getInt("resize_mode", 0)
         set(v) = p.edit().putInt("resize_mode", v).apply()
 
+    /** Films et séries : faux = catégories à gauche et grille d'affiches ; vrai = vitrine en rangées. */
+    var showcaseLayout: Boolean
+        get() = p.getBoolean("vod_showcase", false)
+        set(v) = p.edit().putBoolean("vod_showcase", v).apply()
+
     var autoNextEpisode: Boolean
         get() = p.getBoolean("auto_next", true)
         set(v) = p.edit().putBoolean("auto_next", v).apply()

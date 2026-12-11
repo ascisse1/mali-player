@@ -322,3 +322,13 @@ Essais réellement effectués (émulateur Android 14, 1920×1080, touches direct
 | Mise à jour 1.1.0 → 1.2.0 par-dessus | installation acceptée, compte et catalogue conservés |
 
 Non vérifié : tout essai sur la box H96 MAX et sur le vrai fournisseur (c'est là que se jugera la stabilité) ; flux en direct lent ou figé (les essais lent/figé ont été faits sur des films) ; test de débit sur la connexion de l'utilisateur ; effet réel du mode AUTO « stabilité d'abord » sur le temps de changement de chaîne. La 1.2.0 ne peut pas être déclarée stable avant ces essais.
+
+## 19. Versions 1.2.1 et 1.3.0 (11 décembre 2026)
+
+Retour de la box (photos de l'utilisateur, 1.2.0) : connexion filaire, test de débit 89,9 Mb/s en réception, 15,4 en envoi, 113 ms ; chaîne SD 720×576 lue à 5,4 Mb/s, 0 coupure, 0 reconnexion, décodeur matériel `OMX.allwinner.video.decoder.avc`, 70 Mo de mémoire pour l'application. Le compteur « images perdues » affichait 3285 sur une durée inconnue : à surveiller, non expliqué.
+
+1.2.1 : le cadre de statistiques ne réapparaît plus à chaque lecture (vérifié sur émulateur).
+
+1.3.0 : accueil en tuiles sans menu latéral, Films et Séries en catégories + grille. Essais sur émulateur (1920×1080, touches directionnelles) : focus initial sur TV EN DIRECT ; chaque tuile ouvre sa rubrique avec le focus dans l'écran ; Retour ramène à l'accueil sur la tuile d'origine ; grille Films → fiche film → retour ; lecture d'une chaîne depuis TV en direct ; 132 tests unitaires, 0 échec.
+
+Non vérifié : la 1.3.0 sur la box (lisibilité des tuiles à distance, fluidité de la grille avec le vrai catalogue).
