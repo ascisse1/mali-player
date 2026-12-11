@@ -65,7 +65,7 @@
     <string name="opt_favorite_remove">Retirer des favoris</string>
     <string name="opt_audio">Audio</string>
     <string name="opt_subtitles">Sous-titres</string>
-    <string name="opt_stats">Statistiques</string>
+    <string name="opt_stats">Afficher les statistiques</string>
     <string name="opt_restart">Reprendre au début</string>
     <string name="track_auto">Automatique</string>
     <string name="track_off">Désactivés</string>
@@ -382,4 +382,5 @@
     <string name="concl_issue">À corriger en premier : %1$s.</string>
     <string name="concl_no_issue">Aucun problème détecté sur le réseau.</string>
     <string name="net_speed">testé : %1$s Mb/s</string>
+    <string name="opt_stats_hide">Masquer les statistiques</string>
 </resources>

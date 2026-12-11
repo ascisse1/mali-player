@@ -1,5 +1,9 @@
 # Alpha Player — journal des versions
 
+## 1.2.1 (2026-12-11)
+
+- Lecteur : le cadre de statistiques (profil, tampon, débit…) ne réapparaît plus tout seul à chaque lecture. Il reste disponible dans les options du lecteur (« Afficher les statistiques ») et se referme au même endroit ou en quittant la lecture.
+
 ## 1.2.0 (2026-12-10) — stabilité et test de débit
 
 - **Blocages** : un flux n'est plus relancé tant que des données arrivent. Auparavant, toute attente de 15 à 20 s provoquait une nouvelle connexion (« Flux figé… relance »), même sur une connexion simplement lente : la relance jetait ce qui était déjà reçu et empêchait la lecture de repartir. Désormais la relance n'a lieu que si le serveur n'envoie plus rien pendant 20 s, ou si l'image reste bloquée 80 s malgré des données reçues.

@@ -62,7 +62,7 @@
     <string name="opt_favorite_remove">Remove from favorites</string>
     <string name="opt_audio">Audio</string>
     <string name="opt_subtitles">Subtitles</string>
-    <string name="opt_stats">Statistics</string>
+    <string name="opt_stats">Show statistics</string>
     <string name="opt_restart">Restart from the beginning</string>
     <string name="track_auto">Automatic</string>
     <string name="track_off">Off</string>
@@ -379,4 +379,5 @@
     <string name="concl_issue">Fix this first: %1$s.</string>
     <string name="concl_no_issue">No network problem detected.</string>
     <string name="net_speed">tested: %1$s Mb/s</string>
+    <string name="opt_stats_hide">Hide statistics</string>
 </resources>

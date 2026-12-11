@@ -1,8 +1,8 @@
 {
   "app/build.gradle.kts": {
-    "mtime": 1796943115.6743765,
-    "seen": 1796946351.2129667,
-    "ast_hash": "b4c93c161269a33ff40caac934d39d66",
+    "mtime": 1796947302.3764727,
+    "seen": 1796947612.9559712,
+    "ast_hash": "00e44d340f0237ac1cbc7feab3660838",
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/AlphaApp.kt": {
@@ -168,9 +168,9 @@
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/ui/PlayerActivity.kt": {
-    "mtime": 1796943083.311867,
-    "seen": 1796946351.2130723,
-    "ast_hash": "82b8a352ae162a35328e47568d9eba96",
+    "mtime": 1796947302.1718638,
+    "seen": 1796947612.9560673,
+    "ast_hash": "b84c5d428f3cb5fd44977c031dd35407",
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/ui/SettingsFragment.kt": {
@@ -252,9 +252,9 @@
     "semantic_hash": ""
   },
   "docs/ALPHA_PLAYER_CHANGELOG.md": {
-    "mtime": 1796943772.623626,
-    "seen": 1796946351.2131102,
-    "ast_hash": "5793d53f3910784ec3fdc9e04db383f1",
+    "mtime": 1796947302.1782174,
+    "seen": 1796947612.9561007,
+    "ast_hash": "3d375a8b781c03d32b0dea430fe3b2bd",
     "semantic_hash": ""
   },
   "docs/GUIDE_INSTALLATION.md": {

@@ -100,7 +100,10 @@ class PlayerActivity : AppCompatActivity() {
 
         engine = PlayerEngine(applicationContext, settings, graph.stats, graph.simulation)
         engine.attach(b.playerView)
-        statsVisible = settings.showStatsOverlay
+        // Les statistiques sont un outil de diagnostic : jamais affichées d'office au lancement d'une lecture.
+        statsVisible = false
+        settings.showStatsOverlay = false
+        renderStatsButton()
 
         b.panelList.layoutManager = LinearLayoutManager(this)
         b.panelList.adapter = panelAdapter
@@ -134,7 +137,7 @@ class PlayerActivity : AppCompatActivity() {
         b.btnSubtitles.setOnClickListener { pickTrack(C.TRACK_TYPE_TEXT) }
         b.btnStats.setOnClickListener {
             statsVisible = !statsVisible
-            settings.showStatsOverlay = statsVisible
+            renderStatsButton()
             renderStats(graph.stats.session.value)
         }
         b.btnRestart.setOnClickListener {
@@ -594,6 +597,10 @@ class PlayerActivity : AppCompatActivity() {
         if (state is EngineState.Paused && request?.isLive == false) showVodBar()
         recordOutcome(state)
         if (state is EngineState.Ended && nextEpisode != null && settings.autoNextEpisode && countdown == 0) startCountdown()
+    }
+
+    private fun renderStatsButton() {
+        b.btnStats.setText(if (statsVisible) R.string.opt_stats_hide else R.string.opt_stats)
     }
 
     private fun renderStats(m: MetricsSnapshot?) {
