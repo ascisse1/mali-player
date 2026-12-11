@@ -40,7 +40,8 @@ class SettingsFragment : Fragment(R.layout.fragment_list) {
         render()
         viewLifecycleOwner.lifecycleScope.launch {
             hiddenCount = graph.repo.dao.hiddenCategoryCount()
-            if (hiddenCount > 0) render()
+            archiveCount = graph.repo.dao.countWithArchive()
+            if (hiddenCount > 0 || archiveCount > 0) render()
         }
     }
 
@@ -78,6 +79,7 @@ class SettingsFragment : Fragment(R.layout.fragment_list) {
     )
 
     private var hiddenCount = 0
+    private var archiveCount = 0
 
     private fun vodLayoutLabel(showcase: Boolean) =
         getString(if (showcase) R.string.vod_layout_showcase else R.string.vod_layout_grid)
@@ -120,6 +122,11 @@ class SettingsFragment : Fragment(R.layout.fragment_list) {
         rows += TextRow(getString(R.string.set_parental), getString(if (s.hasPin) R.string.pin_set else R.string.pin_unset), "pin")
         rows += TextRow(getString(R.string.set_hide_adult), onOff(s.hideAdult), "adult")
         rows += TextRow(getString(R.string.set_hidden), getString(R.string.set_hidden_count, hiddenCount), "hidden")
+        rows += TextRow(
+            getString(R.string.set_replay),
+            if (archiveCount > 0) getString(R.string.set_replay_count, archiveCount) else getString(R.string.set_replay_none),
+            "replay",
+        )
         rows += TextRow(getString(R.string.set_clear_fav), null, "clear_fav")
         rows += TextRow(getString(R.string.set_refresh), null, "refresh")
         rows += TextRow(getString(R.string.set_section_advanced), if (advanced) "▲" else "▼", "advanced")
@@ -173,6 +180,7 @@ class SettingsFragment : Fragment(R.layout.fragment_list) {
             "auto_next" -> R.string.set_auto_next
             "aspect" -> R.string.set_aspect
             "vod_layout" -> R.string.set_vod_layout
+            "replay" -> R.string.set_replay
             "hidden" -> R.string.set_hidden
             "accounts" -> R.string.set_accounts
             "update" -> R.string.set_update
@@ -237,6 +245,7 @@ class SettingsFragment : Fragment(R.layout.fragment_list) {
             }
             "update" -> UpdateUi.run(requireActivity() as androidx.appcompat.app.AppCompatActivity)
             "accounts" -> AccountsUi.show(requireActivity())
+            "replay" -> ctx.toast(getString(if (archiveCount > 0) R.string.set_replay_info_yes else R.string.set_replay_info_no))
             "vod_layout" -> {
                 s.showcaseLayout = !s.showcaseLayout
                 refresh(id)

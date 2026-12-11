@@ -150,6 +150,15 @@ class Settings(ctx: Context) {
         get() = p.getString(k("acc_formats"), "")!!.split(',').filter { it.isNotBlank() }
         set(v) = p.edit().putString(k("acc_formats"), v.joinToString(",")).apply()
 
+    /** Le catalogue de ce type a été chargé depuis la version qui remplit année, genre, acteurs et langue. */
+    fun filtersIndexed(type: Int): Boolean = p.getBoolean(k("filters_$type"), false)
+    fun setFiltersIndexed(type: Int) = p.edit().putBoolean(k("filters_$type"), true).apply()
+
+    /** Films et séries : n'afficher que les contenus en français (conservé d'une session à l'autre). */
+    var frenchOnly: Boolean
+        get() = p.getBoolean("french_only", false)
+        set(v) = p.edit().putBoolean("french_only", v).apply()
+
     fun lastSync(type: Int): Long = p.getLong(k("sync_$type"), 0)
     fun setLastSync(type: Int, at: Long) = p.edit().putLong(k("sync_$type"), at).apply()
 

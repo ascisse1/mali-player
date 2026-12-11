@@ -34,7 +34,7 @@ class AppGraph(app: Application) {
         // que pour un retour à une version plus ancienne de l'application.
         // Une base par compte : favoris, historique et catalogue de chaque compte restent séparés.
         Room.databaseBuilder(app, AlphaDb::class.java, CredentialStore.databaseName(credentials.activeId))
-            .addMigrations(AlphaDb.MIGRATION_1_2)
+            .addMigrations(AlphaDb.MIGRATION_1_2, AlphaDb.MIGRATION_2_3, AlphaDb.MIGRATION_3_4)
             .fallbackToDestructiveMigrationOnDowngrade(true)
             .build()
     }

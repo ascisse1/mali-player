@@ -24,10 +24,18 @@ def poster(kind, n):
 
 def movies():
     out = []
+    actors = ["Awa Diarra", "Moussa Traoré", "Omar Sy", "Aïssa Maïga"]
     for i in range(1, 73):
-        out.append({"num": i, "name": f"Film {i:02d} — {GENRES[i % 6]}", "stream_type": "movie", "stream_id": 1000 + i,
-                    "stream_icon": poster("m", i), "rating": str(5 + i % 5), "added": str(NOW - i * 3600),
-                    "category_id": str(10 + i % 6), "container_extension": "mp4"})
+        year = 2000 + i % 25
+        # Année dans le titre pour un film sur deux, dans un champ dédié pour les autres ; « VF » dans un titre sur neuf.
+        name = f"Film {i:02d} — {GENRES[i % 6]}" + (f" ({year})" if i % 2 else "") + (" VF" if i % 9 == 0 else "")
+        m = {"num": i, "name": name, "stream_type": "movie", "stream_id": 1000 + i,
+             "stream_icon": poster("m", i), "rating": str(5 + i % 5), "added": str(NOW - i * 3600),
+             "category_id": str(10 + i % 6), "container_extension": "mp4",
+             "genre": f"{GENRES[i % 6]}, {GENRES[(i + 2) % 6]}", "cast": f"{actors[i % 4]}, {actors[(i + 1) % 4]}"}
+        if i % 2 == 0:
+            m["year"] = str(year)
+        out.append(m)
     return out
 
 
@@ -64,13 +72,18 @@ class Handler(SimpleHTTPRequestHandler):
                                        "server_info": {"server_protocol": "http"}})
             if a == "get_live_categories":
                 return self.send_json([{"category_id": "1", "category_name": "Tests audio"},
-                                       {"category_id": "2", "category_name": "Vide"}])
+                                       {"category_id": "2", "category_name": "Vide"},
+                                       {"category_id": "3", "category_name": "FR | SPORTS"}])
             if a == "get_live_streams":
                 return self.send_json([{"num": i + 1, "name": n, "stream_id": i + 1, "stream_icon": "", "category_id": "1",
                                         "epg_channel_id": k} for i, (k, n) in enumerate(LIVE)] +
-                                      [{"num": 5, "name": "Chaîne absente", "stream_id": 404, "category_id": "1"}])
+                                      [{"num": 5, "name": "Chaîne absente", "stream_id": 404, "category_id": "1"},
+                                       # Chaînes de sport (mêmes fichiers d'essai) ; la première annonce 3 jours d'archives.
+                                       {"num": 6, "name": "Stade 1", "stream_id": 3, "category_id": "3", "tv_archive": 1, "tv_archive_duration": "3"},
+                                       {"num": 7, "name": "Stade 2", "stream_id": 4, "category_id": "3"}])
             if a == "get_vod_categories":
-                return self.send_json([{"category_id": str(10 + i), "category_name": g} for i, g in enumerate(GENRES)])
+                return self.send_json([{"category_id": str(10 + i), "category_name": ("FR | " if i < 3 else "EN | ") + g}
+                                       for i, g in enumerate(GENRES)])
             if a == "get_vod_streams":
                 return self.send_json(movies())
             if a == "get_series_categories":
@@ -82,7 +95,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json({"info": {"plot": f"Résumé du film {i} : une histoire de test assez longue pour occuper plusieurs lignes à l'écran de la fiche détaillée.",
                                                 "genre": GENRES[i % 6], "cast": "Awa Diarra, Moussa Traoré", "director": "Fatou Keita",
                                                 "releasedate": f"{2010 + i % 14}-03-01", "rating": str(5 + i % 5), "duration_secs": 600,
-                                                "backdrop_path": [poster("m", i)]}, "movie_data": {"stream_id": 1000 + i}})
+                                                "backdrop_path": [poster("m", i)],
+                                                "youtube_trailer": "dQw4w9WgXcQ" if i % 2 else ""}, "movie_data": {"stream_id": 1000 + i}})
             if a == "get_series_info":
                 sid = int(q.get("series_id", "0"))
                 eps = {}

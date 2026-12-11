@@ -26,6 +26,17 @@
             android:inputType="textNoSuggestions"
             android:textSize="14sp" />
 
+        <Button
+            android:id="@+id/filters"
+            style="@style/AlphaButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:layout_marginEnd="0dp"
+            android:layout_marginBottom="6dp"
+            android:text="@string/filters"
+            android:visibility="gone" />
+
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/categories"
             android:focusedByDefault="true"

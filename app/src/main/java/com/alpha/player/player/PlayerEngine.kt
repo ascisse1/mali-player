@@ -141,6 +141,9 @@ class PlayerEngine(
     private var lastByteAt = 0L
     private var slowReported = false
 
+    /** Auto-réparation : décodeur audio logiciel imposé pour la lecture en cours après un échec du décodeur du boîtier. */
+    private var softwareAudioForced = false
+
     /** (instant, octets reçus) des dernières secondes : débit réellement reçu en ce moment. */
     private val rateSamples = ArrayDeque<Pair<Long, Long>>()
 
@@ -251,6 +254,11 @@ class PlayerEngine(
         healthySince = null
         lastPosition = req.startPositionMs
         lastVideoHeight = 0
+        if (softwareAudioForced) {
+            // Le choix ne vaut que pour le flux qui a échoué : le lecteur suivant repart des réglages.
+            softwareAudioForced = false
+            releasePlayer()
+        }
         guard.reset()
         val profile = settings.profile
         // AUTO PILOT anticipe : avec un signal Wi-Fi faible mesuré au lancement, on part
@@ -389,7 +397,7 @@ class PlayerEngine(
         }
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(
-                if (settings.audioSoftwareFirst) {
+                if (settings.audioSoftwareFirst || softwareAudioForced) {
                     DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
                 } else {
                     DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
@@ -644,6 +652,21 @@ class PlayerEngine(
             consecutive = 1
         }
         val hasAlternate = candidate < r.candidates.size - 1
+
+        // Auto-réparation : si c'est le son que le boîtier n'arrive pas à décoder, on réessaie une fois
+        // avec le décodeur audio logiciel avant toute autre mesure.
+        val audioFailure = kind == ErrorKind.DECODER && (
+            error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED ||
+                (error as? androidx.media3.exoplayer.ExoPlaybackException)?.rendererFormat?.sampleMimeType?.startsWith("audio/") == true
+            )
+        if (audioFailure && pilot && !softwareAudioForced && !settings.audioSoftwareFirst) {
+            softwareAudioForced = true
+            log(InterventionType.AUDIO_SOFTWARE)
+            releasePlayer()
+            scheduleReconnect(kind.name, immediate = true)
+            return
+        }
         when (RecoveryPlanner.decide(kind, r.isLive, settings.autoReconnect, consecutive, hasAlternate)) {
             RecoveryAction.RESUME_LIVE -> player?.let {
                 log(InterventionType.LIVE_RESYNC)

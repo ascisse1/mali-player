@@ -50,6 +50,15 @@ data class StreamEntity(
     val rating: String?,
     /** Date d'ajout au catalogue du fournisseur (secondes Unix) ; 0 si inconnue. */
     @ColumnInfo(defaultValue = "0") val addedAt: Long = 0,
+    /** Année de sortie (fournie, ou lue dans le titre) ; 0 si inconnue. */
+    @ColumnInfo(defaultValue = "0") val year: Int = 0,
+    /** Genres et acteurs tels que fournis par le serveur ; null si le catalogue ne les contient pas. */
+    val genre: String? = null,
+    val actors: String? = null,
+    /** Contenu en français d'après le titre ou la catégorie (voir CatalogTags). */
+    @ColumnInfo(defaultValue = "0") val french: Boolean = false,
+    /** Jours d'archives (rattrapage) annoncés par le fournisseur pour cette chaîne ; 0 si aucun. */
+    @ColumnInfo(defaultValue = "0") val archiveDays: Int = 0,
 )
 
 @Entity(tableName = "favorites", primaryKeys = ["type", "id"])
@@ -132,6 +141,25 @@ interface CatalogDao {
             "ORDER BY position LIMIT :limit OFFSET :offset",
     )
     suspend fun page(type: Int, cat: String, q: String, showAdult: Boolean, limit: Int, offset: Int): List<StreamEntity>
+
+    /** Page de catalogue avec filtres (requête construite par CatalogQuery). */
+    @androidx.room.RawQuery
+    suspend fun pageFiltered(query: androidx.sqlite.db.SupportSQLiteQuery): List<StreamEntity>
+
+    @Query("SELECT DISTINCT year FROM streams WHERE type = :type AND year > 0 ORDER BY year DESC")
+    suspend fun years(type: Int): List<Int>
+
+    @Query("SELECT DISTINCT genre FROM streams WHERE type = :type AND genre IS NOT NULL AND genre != '' LIMIT 3000")
+    suspend fun genreFields(type: Int): List<String>
+
+    @Query("SELECT COUNT(*) FROM streams WHERE type = :type AND actors IS NOT NULL AND actors != ''")
+    suspend fun countWithActors(type: Int): Int
+
+    @Query("SELECT COUNT(*) FROM streams WHERE type = 0 AND archiveDays > 0")
+    suspend fun countWithArchive(): Int
+
+    @Query("SELECT COUNT(*) FROM streams WHERE type = :type AND french = 1")
+    suspend fun countFrench(type: Int): Int
 
     @Query("SELECT * FROM streams WHERE type = :type AND id = :id")
     suspend fun stream(type: Int, id: Long): StreamEntity?
@@ -280,7 +308,7 @@ interface CatalogDao {
         LockedCategoryEntity::class, HistoryEntity::class, EpgEntity::class,
         HiddenCategoryEntity::class, StreamPrefEntity::class, ChannelHealthEntity::class,
     ],
-    version = 2,
+    version = 4,
     exportSchema = false,
 )
 abstract class AlphaDb : RoomDatabase() {
@@ -308,6 +336,23 @@ abstract class AlphaDb : RoomDatabase() {
                         "`failures` INTEGER NOT NULL, `lastOk` INTEGER NOT NULL, `lastStartupMs` INTEGER NOT NULL, " +
                         "`updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
                 )
+            }
+        }
+
+        /** 2 -> 3 (version 1.4.0) : colonnes des filtres Films/Séries, remplies à la prochaine actualisation du catalogue. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE streams ADD COLUMN year INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE streams ADD COLUMN genre TEXT")
+                db.execSQL("ALTER TABLE streams ADD COLUMN actors TEXT")
+                db.execSQL("ALTER TABLE streams ADD COLUMN french INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /** 3 -> 4 (version 1.5.0) : jours d'archives annoncés par chaîne. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE streams ADD COLUMN archiveDays INTEGER NOT NULL DEFAULT 0")
             }
         }
     }

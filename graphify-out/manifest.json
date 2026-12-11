@@ -1,14 +1,14 @@
 {
   "app/build.gradle.kts": {
-    "mtime": 1796948500.9232492,
-    "seen": 1796949861.6757965,
-    "ast_hash": "fc78e0880ba96a28aba86551c3473730",
+    "mtime": 1796952824.6353023,
+    "seen": 1796953978.2910197,
+    "ast_hash": "a97ae8ad51b723f261a692b1ceee9acb",
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/AlphaApp.kt": {
-    "mtime": 1796943083.2556121,
-    "seen": 1796946351.2129803,
-    "ast_hash": "4bdb8b2c4977dd43e9529afb97ad44ae",
+    "mtime": 1796952768.9789393,
+    "seen": 1796953978.2910287,
+    "ast_hash": "fc73e46d92fa7b4e4f7b8bc1f70f3e2e",
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/core/Redact.kt": {
@@ -24,21 +24,21 @@
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/data/Repository.kt": {
-    "mtime": 1796435068.7284746,
-    "seen": 1796441493.5890653,
-    "ast_hash": "611bfc166b6e9f853d1dd1c7f0ed1dbc",
+    "mtime": 1796952768.9812937,
+    "seen": 1796953978.291074,
+    "ast_hash": "2de132d681422822915ab9225354f813",
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/data/Settings.kt": {
-    "mtime": 1796948485.096403,
-    "seen": 1796949861.6758509,
-    "ast_hash": "7a9f5fb0f637db33259cb1b5eea23070",
+    "mtime": 1796951285.9815278,
+    "seen": 1796952377.62241,
+    "ast_hash": "3df9726dbcb8ea555867c15600411316",
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/data/db/Db.kt": {
-    "mtime": 1796434465.6218956,
-    "seen": 1796441493.589073,
-    "ast_hash": "e97463040664bfb7bba16824638bc822",
+    "mtime": 1796952768.9764338,
+    "seen": 1796953978.2910824,
+    "ast_hash": "d25a3e78a17d9e1207a55aa1b1739959",
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/data/m3u/M3uParser.kt": {
@@ -54,9 +54,9 @@
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/data/xtream/XtreamParser.kt": {
-    "mtime": 1796434465.6264522,
-    "seen": 1796441493.5890865,
-    "ast_hash": "39b0edf8a3147baee708c6f0cb8dc03c",
+    "mtime": 1796952768.974431,
+    "seen": 1796953978.2910957,
+    "ast_hash": "d57983c276cf4c397e0482cde6b83295",
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/diag/DeviceDiagnostics.kt": {
@@ -84,9 +84,9 @@
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/player/AutoPilot.kt": {
-    "mtime": 1796942991.928016,
-    "seen": 1796946351.2130363,
-    "ast_hash": "a7cbf8d8d95cec67e8aed98f63040f99",
+    "mtime": 1796952824.4135523,
+    "seen": 1796953978.2911217,
+    "ast_hash": "2757d21b1590d3cf9b2df2aa653add2c",
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/player/Metrics.kt": {
@@ -102,9 +102,9 @@
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/player/PlayerEngine.kt": {
-    "mtime": 1796945657.1647687,
-    "seen": 1796946351.2130425,
-    "ast_hash": "b654d6aed83806103576a6ea783b07c1",
+    "mtime": 1796952824.4198883,
+    "seen": 1796953978.291132,
+    "ast_hash": "77c39f95805695e9104660001cc2d694",
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/player/Profiles.kt": {
@@ -120,21 +120,21 @@
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/ui/AutoPilotFragment.kt": {
-    "mtime": 1796946253.2594602,
-    "seen": 1796946351.2130497,
-    "ast_hash": "67d54cfde7e4b8777a4ad3164503e185",
+    "mtime": 1796952824.4168193,
+    "seen": 1796953978.291144,
+    "ast_hash": "439b2c38a013e8513940ca94e2ed1a2c",
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/ui/BrowseFragment.kt": {
-    "mtime": 1796949474.2091005,
-    "seen": 1796949861.6759086,
-    "ast_hash": "e876c0ed90d3d57abccad3d7ad687b30",
+    "mtime": 1796952824.1705577,
+    "seen": 1796953978.2911475,
+    "ast_hash": "6bb9bfe836e139f96eb32b9a8e76dba0",
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/ui/Common.kt": {
-    "mtime": 1796948485.093863,
-    "seen": 1796949861.6759117,
-    "ast_hash": "03e606c8a7197caab65b20a61b0c6ca6",
+    "mtime": 1796951334.8704045,
+    "seen": 1796952377.6224713,
+    "ast_hash": "4eacb658db407f375074caac854437fd",
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/ui/DiagnosticsFragment.kt": {
@@ -162,9 +162,9 @@
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/ui/MainActivity.kt": {
-    "mtime": 1796949474.1763551,
-    "seen": 1796949861.6759365,
-    "ast_hash": "954b3e8e79f09931e666b0867d6ad8bf",
+    "mtime": 1796952824.1767647,
+    "seen": 1796953978.2911794,
+    "ast_hash": "4fa4754886baf3bca2e763da58faeabd",
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/ui/PlayerActivity.kt": {
@@ -174,9 +174,9 @@
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/ui/SettingsFragment.kt": {
-    "mtime": 1796948500.8131504,
-    "seen": 1796949861.6759467,
-    "ast_hash": "ad69a21ee601babe2cec64268b132f7c",
+    "mtime": 1796952824.2534504,
+    "seen": 1796953978.2911906,
+    "ast_hash": "ac03b67467346ecbdbf4533d8e415da7",
     "semantic_hash": ""
   },
   "app/src/test/java/com/alpha/player/AutoPilotTest.kt": {
@@ -216,9 +216,9 @@
     "semantic_hash": ""
   },
   "docs/ALPHA_PLAYER_AUDIT.md": {
-    "mtime": 1796949804.3422823,
-    "seen": 1796949861.6759875,
-    "ast_hash": "df9db7ccba274f0ba4c8289ed8f607f7",
+    "mtime": 1796953939.6641488,
+    "seen": 1796953978.291243,
+    "ast_hash": "3c10de06105f2b8c895dc5af9178d2d4",
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/core/RedirectGuard.kt": {
@@ -246,21 +246,21 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1796947821.607512,
-    "seen": 1796949861.6759844,
-    "ast_hash": "f8b224ad63c50c4c422d110c01a68c4b",
+    "mtime": 1796950708.924133,
+    "seen": 1796952377.6225348,
+    "ast_hash": "376318a6ca843179bd71dd1aa155e5ce",
     "semantic_hash": ""
   },
   "docs/ALPHA_PLAYER_CHANGELOG.md": {
-    "mtime": 1796948500.8481667,
-    "seen": 1796949861.6759906,
-    "ast_hash": "639e2ceec97441e8e0cf4a03d3dd4876",
+    "mtime": 1796952854.2190962,
+    "seen": 1796953978.2912476,
+    "ast_hash": "7eb449d7877f587b2c8212cff34ce1ba",
     "semantic_hash": ""
   },
   "docs/GUIDE_INSTALLATION.md": {
-    "mtime": 1796947821.7484815,
-    "seen": 1796949861.6759934,
-    "ast_hash": "e5b9eb8c6689b95df4a8304104d11056",
+    "mtime": 1796950709.0375843,
+    "seen": 1796952377.6225424,
+    "ast_hash": "d5d2c3602f7c310f7130b08a8ed93a1b",
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/core/Updater.kt": {
@@ -270,9 +270,9 @@
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/ui/Detail.kt": {
-    "mtime": 1796437861.8405252,
-    "seen": 1796441493.5894165,
-    "ast_hash": "6f87620dda676721824f11542ae78a65",
+    "mtime": 1796952824.2503147,
+    "seen": 1796953978.2911603,
+    "ast_hash": "fcc6afe6a570a1c47191b74c7c356a09",
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/ui/Search.kt": {
@@ -294,9 +294,9 @@
     "semantic_hash": ""
   },
   "testdata/fake_xtream.py": {
-    "mtime": 1796943759.500218,
-    "seen": 1796946351.213104,
-    "ast_hash": "309634bce61124e189d62e4fdb47e233",
+    "mtime": 1796952854.14903,
+    "seen": 1796953978.2912345,
+    "ast_hash": "95f28dec94345fa462408da4359dddc3",
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/diag/SpeedTest.kt": {
@@ -312,9 +312,27 @@
     "semantic_hash": ""
   },
   "app/src/main/java/com/alpha/player/ui/Dashboard.kt": {
-    "mtime": 1796948485.0989203,
-    "seen": 1796949861.675917,
-    "ast_hash": "142226e91a8e864f351605be2196946e",
+    "mtime": 1796952824.179847,
+    "seen": 1796953978.291156,
+    "ast_hash": "ca84b815c545eea9214248f15811df11",
+    "semantic_hash": ""
+  },
+  "app/src/main/java/com/alpha/player/data/CatalogFilter.kt": {
+    "mtime": 1796952768.9711254,
+    "seen": 1796953978.2910638,
+    "ast_hash": "b80640bebfaca30958615ce12edd1e73",
+    "semantic_hash": ""
+  },
+  "app/src/test/java/com/alpha/player/V14Test.kt": {
+    "mtime": 1796952854.214533,
+    "seen": 1796953978.2912183,
+    "ast_hash": "815e97939095deb92f980ae52c7f4193",
+    "semantic_hash": ""
+  },
+  ".vscode/settings.json": {
+    "mtime": 1796952937.7755811,
+    "seen": 1796953978.290986,
+    "ast_hash": "2d06b60b7caf61c40b4ebbd7f8a1afa2",
     "semantic_hash": ""
   }
 }

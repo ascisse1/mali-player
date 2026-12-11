@@ -26,6 +26,9 @@ enum class InterventionType {
     RECONNECT_SLOWED,
     QUALITY_CHANGED,
     MEMORY_PRESSURE,
+
+    /** Le décodeur audio du boîtier a échoué : la lecture reprend avec le décodeur logiciel. */
+    AUDIO_SOFTWARE,
 }
 
 data class Intervention(

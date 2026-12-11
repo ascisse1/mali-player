@@ -12,3 +12,4 @@ dist/
 *.keystore
 testdata/audio/
 testdata/posters/
+.vscode/

@@ -35,12 +35,12 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
             R.string.nav_settings to b.tileSettings,
         )
         for ((title, tile) in tiles) tile.setOnClickListener { main?.openTab(title) }
-        b.tileRefresh.setOnClickListener { vm.refreshCatalog() }
+        b.tileSport.setOnClickListener { main?.openLive(sport = true) }
         b.accounts.setOnClickListener { AccountsUi.show(requireActivity()) }
         b.update.setOnClickListener { UpdateUi.run(requireActivity() as androidx.appcompat.app.AppCompatActivity) }
 
         // La tuile ciblée grossit légèrement : repère visible de loin sur un téléviseur.
-        for (tile in tiles.values + b.tileRefresh) {
+        for (tile in tiles.values + b.tileSport) {
             tile.setOnFocusChangeListener { v, focused ->
                 val to = if (focused) 1.04f else 1f
                 v.animate().scaleX(to).scaleY(to).setDuration(110).start()
@@ -48,7 +48,10 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         }
 
         // Au retour d'une rubrique, le focus revient sur sa tuile ; sinon sur la TV en direct.
-        view.post { (tiles[main?.lastSectionTitle] ?: b.tileLive).requestFocus() }
+        view.post {
+            val back = if (main?.sportOpened == true && main.lastSectionTitle == R.string.nav_live) b.tileSport else tiles[main?.lastSectionTitle]
+            (back ?: b.tileLive).requestFocus()
+        }
 
         viewLifecycleOwner.lifecycleScope.launch {
             vm.ui.collect { ui ->
@@ -65,7 +68,6 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
                 }
                 b.account.text = if (ui.accountLabel.isEmpty()) "" else getString(R.string.dash_account, ui.accountLabel)
                 b.progress.visibility = if (ui.syncing) View.VISIBLE else View.GONE
-                b.tileRefresh.isEnabled = !ui.syncing
                 b.message.text = when {
                     ui.syncing -> getString(R.string.browse_sync, graph.repo.sync.value?.count ?: 0)
                     else -> ui.message.orEmpty()

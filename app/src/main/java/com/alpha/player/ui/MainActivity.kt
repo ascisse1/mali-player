@@ -24,7 +24,7 @@ class MainActivity : AppCompatActivity() {
     private val tabs = listOf(
         Tab(R.string.nav_home, R.drawable.ic_nav_home) { DashboardFragment() },
         Tab(R.string.nav_search, R.drawable.ic_nav_search) { SearchFragment.create(searchQuery) },
-        Tab(R.string.nav_live, R.drawable.ic_nav_live) { BrowseFragment.create(StreamType.LIVE, liveQuery, liveCategory) },
+        Tab(R.string.nav_live, R.drawable.ic_nav_live) { BrowseFragment.create(StreamType.LIVE, liveQuery, liveCategory, liveSport) },
         Tab(R.string.nav_epg, R.drawable.ic_nav_guide) { EpgFragment() },
         Tab(R.string.nav_favorites, R.drawable.ic_nav_star) { ListFragment.create(ListFragment.FAVORITES) },
         Tab(R.string.nav_movies, R.drawable.ic_nav_movie) { vodScreen(StreamType.VOD) },
@@ -49,14 +49,23 @@ class MainActivity : AppCompatActivity() {
     private var liveCategory: String? = null
 
     /** Depuis l'accueil : ouvre les chaînes en direct sur une recherche ou une catégorie. */
-    fun openLive(query: String? = null, category: String? = null) {
+    fun openLive(query: String? = null, category: String? = null, sport: Boolean = false) {
         liveQuery = query
         liveCategory = category
+        liveSport = sport
+        sportOpened = sport
         if (current == LIVE_TAB) current = -1
         show(LIVE_TAB)
         liveQuery = null
         liveCategory = null
+        liveSport = false
     }
+
+    private var liveSport = false
+
+    /** La rubrique TV en direct a été ouverte par la tuile Sport (pour y replacer le focus au retour). */
+    var sportOpened = false
+        private set
 
     private var searchQuery: String? = null
 
@@ -70,6 +79,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Ouvre un onglet par son titre (raccourcis de l'accueil). */
     fun openTab(title: Int) {
+        sportOpened = false
         val index = tabs.indexOfFirst { it.title == title }
         if (index >= 0) show(index)
     }

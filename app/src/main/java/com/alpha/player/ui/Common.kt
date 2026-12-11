@@ -302,6 +302,29 @@ object Dialogs {
         input.requestFocus()
     }
 
+    /** Saisie d'un texte court (nom d'acteur, par exemple). Un texte vide est transmis tel quel. */
+    fun text(ctx: Context, title: CharSequence, initial: String, onEntered: (String) -> Unit) {
+        val input = EditText(ctx).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setTextColor(ctx.getColor(R.color.text_primary))
+            maxLines = 1
+            setText(initial)
+            setSelection(initial.length)
+        }
+        val pad = (20 * ctx.resources.displayMetrics.density).toInt()
+        val box = android.widget.FrameLayout(ctx).apply {
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input)
+        }
+        AlertDialog.Builder(ctx, R.style.AlphaDialog)
+            .setTitle(title)
+            .setView(box)
+            .setPositiveButton(R.string.ok) { _, _ -> onEntered(input.text.toString().trim()) }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+        input.requestFocus()
+    }
+
     /** Exécute [onGranted] directement si aucun PIN n'est défini, sinon après saisie correcte. */
     fun requirePin(activity: Activity, onGranted: () -> Unit) {
         val settings = activity.graph.settings

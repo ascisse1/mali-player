@@ -1,5 +1,21 @@
 # Alpha Player — journal des versions
 
+## 1.5.0 (2026-12-11) — Sport, bandes-annonces, auto-réparation audio
+
+- **Tuile Sport** sur l'accueil : ouvre la TV en direct limitée aux catégories et chaînes de sport, reconnues à leur nom (« SPORT », « FOOT », « beIN », « DAZN »…). Pas de scores ni de calendrier : l'application n'a aucune source de données sportives.
+- **Bande-annonce** : bouton sur la fiche d'un film ou d'une série quand le fournisseur en référence une ; elle s'ouvre dans l'application YouTube du boîtier.
+- **Auto-réparation du son** : si le décodeur audio du boîtier échoue, la lecture reprend une fois avec le décodeur logiciel, sans intervention.
+- **Rattrapage (replay)** : Paramètres indique si le fournisseur annonce des archives et sur combien de chaînes. La lecture en rattrapage elle-même n'est pas encore intégrée.
+- La tuile « Actualiser le catalogue » laisse sa place à Sport ; l'actualisation reste dans Paramètres.
+- Inclut les filtres de la 1.4.0 (jamais publiée séparément).
+
+## 1.4.0 (2026-12-11) — filtres Films et Séries
+
+- Bouton **Filtres** dans Films et dans Séries : langue (français / VF uniquement), année de sortie, genre, acteur, et tri (ordre du fournisseur, ajouts récents, année, note, titre).
+- « Français uniquement » est conservé d'une session à l'autre.
+- La langue est déduite du titre et du nom de la catégorie (« FR | … », « VF », « TRUEFRENCH », « MULTI »…) ; l'année vient du fournisseur ou du titre. Genre et acteur ne sont proposés que si le fournisseur les envoie dans son catalogue ; sinon le filtre indique « non fourni par le fournisseur ».
+- À la première ouverture de Films et de Séries après la mise à jour, le catalogue est rechargé une fois pour remplir ces informations.
+
 ## 1.3.0 (2026-12-11) — accueil en tuiles
 
 - **Accueil en tableau de bord** : une grande tuile TV EN DIRECT, deux tuiles FILMS et SÉRIES, puis une tuile par outil (Guide TV, Favoris, Recherche, Historique, Test de connexion, Actualiser le catalogue, Diagnostic, Paramètres). En haut : heure, date, bouton Comptes. En bas : date d'expiration de l'abonnement et compte utilisé. Le menu latéral disparaît ; la touche Retour ramène à l'accueil.

@@ -332,3 +332,17 @@ Retour de la box (photos de l'utilisateur, 1.2.0) : connexion filaire, test de d
 1.3.0 : accueil en tuiles sans menu latéral, Films et Séries en catégories + grille. Essais sur émulateur (1920×1080, touches directionnelles) : focus initial sur TV EN DIRECT ; chaque tuile ouvre sa rubrique avec le focus dans l'écran ; Retour ramène à l'accueil sur la tuile d'origine ; grille Films → fiche film → retour ; lecture d'une chaîne depuis TV en direct ; 132 tests unitaires, 0 échec.
 
 Non vérifié : la 1.3.0 sur la box (lisibilité des tuiles à distance, fluidité de la grille avec le vrai catalogue).
+
+## 20. Version 1.4.0 (11 décembre 2026) — filtres Films et Séries
+
+Essais sur émulateur (faux serveur : 72 films, catégories « FR | … » et « EN | … », année dans le titre ou dans un champ, genres et acteurs fournis) : mise à jour 1.3.0 → 1.4.0 sans perte, catalogue rechargé une fois automatiquement ; « français uniquement » : 40 titres (36 des catégories FR + 4 marqués VF) ; + année 2023 : 1 titre, le bon ; genre Action + acteur « Omar » : résultats conformes ; effacement des filtres. Tests unitaires : voir le total de la construction.
+
+Non vérifié : sur le vrai fournisseur, la façon dont il nomme ses catégories et ses titres (dont dépend le filtre langue), et s'il envoie genre et acteurs dans son catalogue ; durée du rechargement du catalogue complet sur la box.
+
+## 21. Version 1.5.0 (11 décembre 2026)
+
+Demande de l'utilisateur : guide TV, multi-écrans, VOD avec bandes-annonces, replay, mode sport, recherche vocale, profils, anti-freeze, lecteur auto-réparateur. Réalisé dans cette version : tuile Sport, bandes-annonces, bascule automatique du décodeur audio, détection des archives. Non réalisé : multi-écrans (une seule connexion autorisée par l'abonnement), scores et calendrier sportifs (aucune source de données), lecture en rattrapage, profils.
+
+Essais sur émulateur : mise à jour 1.4.0 → 1.5.0 (base de données version 4) sans perte ; rechargement automatique du catalogue des chaînes ; tuile Sport → seules les deux chaînes de la catégorie « FR | SPORTS » ; retour sur la tuile Sport ; Paramètres → « Rattrapage : annoncé sur 1 chaîne » ; fiche d'un film avec bande-annonce → ouverture de l'application YouTube. Tests unitaires : 143, 0 échec.
+
+Non vérifié : la bascule du décodeur audio (aucun flux d'essai ne fait échouer le décodeur du boîtier ; seule la logique a été relue) ; la reconnaissance des chaînes de sport et la présence de bandes-annonces chez le vrai fournisseur ; la présence de YouTube sur la box ; fiche d'un film sans bande-annonce (bouton masqué, vérifié par la logique et non à l'écran).

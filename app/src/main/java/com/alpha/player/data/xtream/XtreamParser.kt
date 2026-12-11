@@ -29,6 +29,11 @@ data class RawStream(
     val adult: Boolean,
     val rating: String?,
     val addedAt: Long = 0,
+    val year: Int = 0,
+    val genre: String? = null,
+    val actors: String? = null,
+    /** Nombre de jours d'archives (rattrapage) annoncés pour une chaîne ; 0 si aucun. */
+    val archiveDays: Int = 0,
 )
 
 data class Episode(
@@ -52,6 +57,7 @@ data class SeriesInfo(
     val cast: String? = null,
     val year: String? = null,
     val rating: String? = null,
+    val trailer: String? = null,
 )
 
 /** Fiche d'un film (get_vod_info). Tous les champs sont facultatifs : les panneaux en omettent beaucoup. */
@@ -65,6 +71,7 @@ data class VodInfo(
     val year: String? = null,
     val rating: String? = null,
     val durationSecs: Long? = null,
+    val trailer: String? = null,
 )
 
 data class EpgListing(val startMs: Long, val endMs: Long, val title: String, val description: String?)
@@ -187,8 +194,20 @@ object XtreamParser {
             var adult = false
             var rating: String? = null
             var added = 0L
+            var year = 0
+            var genre: String? = null
+            var actors: String? = null
+            var archive = false
+            var archiveDays = 0
             r.obj { f ->
                 when (f) {
+                    "tv_archive" -> archive = r.flag()
+                    "tv_archive_duration" -> archiveDays = r.long()?.toInt()?.coerceIn(0, 365) ?: archiveDays
+                    // Présents dans le catalogue de certains fournisseurs seulement (toujours pour les séries).
+                    "year", "releaseDate", "release_date", "releasedate" ->
+                        com.alpha.player.data.CatalogTags.year(r.str()).takeIf { it > 0 }?.let { year = it }
+                    "genre" -> genre = r.str()?.trim()?.takeIf { it.isNotEmpty() } ?: genre
+                    "cast" -> actors = r.str()?.trim()?.takeIf { it.isNotEmpty() } ?: actors
                     "stream_id", "series_id" -> id = r.long() ?: id
                     "name" -> name = r.str()
                     "stream_icon", "cover" -> icon = r.str()?.takeIf { it.isNotBlank() } ?: icon
@@ -203,7 +222,7 @@ object XtreamParser {
             }
             val sid = id
             if (sid != null) {
-                onItem(RawStream(sid, name?.trim().orEmpty().ifEmpty { "#$sid" }, icon, cat.orEmpty(), epg, ext, adult, rating, added))
+                onItem(RawStream(sid, name?.trim().orEmpty().ifEmpty { "#$sid" }, icon, cat.orEmpty(), epg, ext, adult, rating, added, year, genre, actors, if (archive) archiveDays.coerceAtLeast(1) else 0))
                 n++
             }
         }
@@ -219,6 +238,7 @@ object XtreamParser {
         var cast: String? = null
         var year: String? = null
         var rating: String? = null
+        var trailer: String? = null
         val episodes = ArrayList<Episode>()
         r.obj { top ->
             when (top) {
@@ -230,6 +250,7 @@ object XtreamParser {
                         "backdrop_path" -> backdrop = firstText(r) ?: backdrop
                         "genre" -> genre = r.str()?.takeIf { it.isNotBlank() }
                         "cast" -> cast = r.str()?.takeIf { it.isNotBlank() }
+                        "youtube_trailer" -> trailer = r.str()?.takeIf { it.isNotBlank() }
                         "releaseDate", "release_date", "year" -> year = r.str()?.take(4)?.takeIf { it.toIntOrNull() != null } ?: year
                         "rating" -> rating = r.str()?.takeIf { it.isNotBlank() && it != "0" }
                         else -> r.skipValue()
@@ -256,7 +277,7 @@ object XtreamParser {
             }
         }
         episodes.sortWith(compareBy({ it.season }, { it.number }))
-        return SeriesInfo(name, plot, cover, episodes, backdrop, genre, cast, year, rating)
+        return SeriesInfo(name, plot, cover, episodes, backdrop, genre, cast, year, rating, trailer)
     }
 
     /** Champ tantôt texte, tantôt tableau de textes (backdrop_path) : retourne le premier texte non vide. */
@@ -281,6 +302,7 @@ object XtreamParser {
                         "genre" -> v = v.copy(genre = r.str()?.takeIf { it.isNotBlank() })
                         "cast", "actors" -> v = v.copy(cast = r.str()?.takeIf { it.isNotBlank() } ?: v.cast)
                         "director" -> v = v.copy(director = r.str()?.takeIf { it.isNotBlank() })
+                        "youtube_trailer" -> v = v.copy(trailer = r.str()?.takeIf { it.isNotBlank() } ?: v.trailer)
                         "releasedate", "release_date", "releaseDate", "year" ->
                             v = v.copy(year = r.str()?.take(4)?.takeIf { it.toIntOrNull() != null } ?: v.year)
                         "rating" -> v = v.copy(rating = r.str()?.takeIf { it.isNotBlank() && it != "0" })

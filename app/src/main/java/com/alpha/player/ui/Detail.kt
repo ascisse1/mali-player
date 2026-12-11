@@ -66,6 +66,7 @@ class DetailActivity : AppCompatActivity() {
             val info = repo.vodInfo(id)
             b.progress.visibility = View.GONE
             if (info != null) {
+                TrailerUi.bind(this@DetailActivity, b.trailer, info.trailer)
                 b.meta.text = metaLine(
                     info.year,
                     info.durationSecs?.let { formatDuration(it * 1000) },
@@ -169,6 +170,7 @@ class SeriesActivity : AppCompatActivity() {
                     is SeriesUi.Failed -> b.plot.text = apiMessage(ui.error)
                     is SeriesUi.Ready -> {
                         val info = ui.info
+                        TrailerUi.bind(this@SeriesActivity, b.trailer, info.trailer)
                         episodes = info.episodes
                         b.plot.text = info.plot?.takeIf { it.isNotBlank() }
                             ?: if (episodes.isEmpty()) getString(R.string.series_empty) else ""
@@ -273,5 +275,27 @@ class SeriesActivity : AppCompatActivity() {
             Intent(ctx, SeriesActivity::class.java).putExtra(EXTRA_ID, id).putExtra(EXTRA_NAME, name).putExtra(EXTRA_ICON, icon)
 
         fun episodeLabel(series: String, ep: Episode) = "$series · S%02dE%02d".format(ep.season, ep.number)
+    }
+}
+
+/** Bande-annonce : le bouton n'apparaît que si le fournisseur en référence une ; elle s'ouvre dans YouTube. */
+object TrailerUi {
+    fun bind(activity: AppCompatActivity, button: android.widget.Button, trailer: String?) {
+        val id = com.alpha.player.data.CatalogTags.trailerId(trailer)
+        button.visibility = if (id == null) View.GONE else View.VISIBLE
+        if (id == null) return
+        button.setOnClickListener {
+            val app = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("vnd.youtube:$id"))
+            val web = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=$id"))
+            try {
+                activity.startActivity(app)
+            } catch (_: android.content.ActivityNotFoundException) {
+                try {
+                    activity.startActivity(web)
+                } catch (_: android.content.ActivityNotFoundException) {
+                    activity.toast(activity.getString(R.string.detail_trailer_no_app))
+                }
+            }
+        }
     }
 }

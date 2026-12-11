@@ -310,19 +310,19 @@
                 </LinearLayout>
 
                 <LinearLayout
-                    android:id="@+id/tileRefresh"
+                    android:id="@+id/tileSport"
                     style="@style/DashSmall">
 
                     <ImageView
                         android:layout_width="30dp"
                         android:layout_height="30dp"
                         android:importantForAccessibility="no"
-                        android:src="@drawable/ic_nav_diag"
+                        android:src="@drawable/ic_nav_sport"
                         app:tint="@color/text_primary" />
 
                     <TextView
                         style="@style/DashSmallText"
-                        android:text="@string/dash_refresh" />
+                        android:text="@string/dash_sport" />
                 </LinearLayout>
 
                 <LinearLayout

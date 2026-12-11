@@ -54,6 +54,7 @@ object PilotText {
         InterventionType.RECONNECT_SLOWED -> ctx.getString(R.string.iv_slowed, i.arg1)
         InterventionType.QUALITY_CHANGED -> ctx.getString(R.string.iv_quality, i.arg1)
         InterventionType.MEMORY_PRESSURE -> ctx.getString(R.string.iv_memory)
+        InterventionType.AUDIO_SOFTWARE -> ctx.getString(R.string.iv_audio_software)
     }
 
     private fun reason(ctx: Context, code: String): String = ctx.getString(

@@ -1,7 +1,7 @@
-# Alpha Player — installer la version 1.3.0
+# Alpha Player — installer la version 1.5.0
 
-Fichier à installer : `AlphaPlayer-1.3.0.apk` (compatible ARM 32 et 64 bits, Android 8 et plus).
-Lien direct : https://github.com/ascisse1/mali-player/releases/download/v1.3.0/AlphaPlayer-1.3.0.apk
+Fichier à installer : `AlphaPlayer-1.5.0.apk` (compatible ARM 32 et 64 bits, Android 8 et plus).
+Lien direct : https://github.com/ascisse1/mali-player/releases/download/v1.5.0/AlphaPlayer-1.5.0.apk
 
 > Si une version bêta est déjà installée, la **désinstaller d'abord** (Paramètres → Applications → Alpha Player → Désinstaller) :
 > la version 1.0.0 est signée avec une nouvelle clé et Android refuse de l'installer par-dessus une bêta.
@@ -14,13 +14,13 @@ Lien direct : https://github.com/ascisse1/mali-player/releases/download/v1.3.0/A
 3. À la fin du téléchargement, choisir « Installer ». Si Android le demande, autoriser Downloader à installer des applications inconnues.
 
 **Par clé USB**
-1. Copier `AlphaPlayer-1.3.0.apk` sur une clé USB et la brancher sur la box.
+1. Copier `AlphaPlayer-1.5.0.apk` sur une clé USB et la brancher sur la box.
 2. Sur la box : Paramètres → Sécurité → autoriser les « sources inconnues » pour le gestionnaire de fichiers.
 3. Ouvrir le gestionnaire de fichiers, aller sur la clé, sélectionner le fichier, puis « Installer ».
 
 **Par le réseau (si le débogage est activé sur la box)**
 1. Sur la box : Paramètres → À propos → appuyer 7 fois sur « Numéro de build », puis Options pour les développeurs → activer « Débogage USB » / « Débogage réseau ».
-2. Sur le PC : `adb connect <adresse IP de la box>` puis `adb install AlphaPlayer-1.3.0.apk`.
+2. Sur le PC : `adb connect <adresse IP de la box>` puis `adb install AlphaPlayer-1.5.0.apk`.
 
 Cette seconde méthode est la plus utile pour la suite : elle permet de relever les mesures réelles de la box (processeur, décodeurs, mémoire).
 

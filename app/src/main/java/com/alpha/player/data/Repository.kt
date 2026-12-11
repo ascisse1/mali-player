@@ -253,6 +253,7 @@ class Repository(
         val tmp = File(ctx.cacheDir, "sync_$type.json")
         try {
             api.download(XtreamUrls.api(a, streamAction), tmp)
+            val frenchCats = cats.filter { CatalogTags.isFrench(it.name) }.mapTo(HashSet()) { it.id }
             var count = 0
             // Transaction unique : en cas d'échec, l'ancien catalogue reste intact.
             db.runInTransaction {
@@ -266,6 +267,11 @@ class Repository(
                         batch += StreamEntity(
                             type, s.id, s.name, s.icon, s.categoryId, count, s.epgChannelId, s.ext, null,
                             s.adult || s.categoryId in adultCats, s.rating, s.addedAt,
+                            year = if (s.year > 0) s.year else CatalogTags.year(s.name),
+                            genre = s.genre,
+                            actors = s.actors,
+                            french = s.categoryId in frenchCats || CatalogTags.isFrench(s.name),
+                            archiveDays = s.archiveDays,
                         )
                         count++
                         if (batch.size >= BATCH) {
@@ -278,6 +284,7 @@ class Repository(
                 if (batch.isNotEmpty()) dao.insertStreamsSync(batch)
             }
             settings.setLastSync(type, System.currentTimeMillis())
+            settings.setFiltersIndexed(type)
             count
         } catch (e: ApiException) {
             throw e
@@ -316,6 +323,8 @@ class Repository(
                         batch += StreamEntity(
                             e.type, SourceResolver.stableId(e.url), e.name, e.logo, catId, position++, e.tvgId, null, e.url,
                             SourceResolver.isAdultName(groupName), null,
+                            year = CatalogTags.year(e.name),
+                            french = CatalogTags.isFrench(groupName) || CatalogTags.isFrench(e.name),
                         )
                         counts[e.type]++
                         if (batch.size >= BATCH) {
@@ -333,7 +342,10 @@ class Repository(
             }
             if (counts.sum() == 0) throw ApiException(ApiException.Reason.FORMAT, "empty playlist")
             val now = System.currentTimeMillis()
-            for (t in 0..2) settings.setLastSync(t, now)
+            for (t in 0..2) {
+                settings.setLastSync(t, now)
+                settings.setFiltersIndexed(t)
+            }
             counts[requestedType.coerceIn(0, 2)]
         } catch (e: ApiException) {
             throw e
